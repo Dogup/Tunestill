@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { findBars, findBarsInBox, pickAccent, sleeveColour, contrast, isPlaceholder } from "../ui/frame.js";
+import { shrink, isDark, alike, findBars, findBarsInBox, pickAccent, sleeveColour, contrast, isPlaceholder } from "../ui/frame.js";
 import { clock, tidyTitle, chapterAt } from "../ui/format.js";
 
 const picture = (w, h, at) => { const px = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set([...at(x, y), 255], (y * w + x) * 4); return px; };
@@ -73,4 +73,12 @@ test("colours a card from its still, dark enough for white words", () => {
   }
   const red = sleeveColour(picture(64, 36, () => [200, 30, 40]));
   assert.ok(red[0] > red[1] * 2, `should stay red: ${red}`);
+});
+
+test("pictures of different sizes can be compared", () => {
+  const paint = (w, h, colour) => { const px = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < px.length; i += 4) px.set([...colour(((i / 4) % w) / w), 255], i); return shrink(px, w, h); };
+  const half = (x) => (x < 0.5 ? [200, 40, 40] : [20, 20, 90]), other = (x) => (x < 0.5 ? [20, 20, 90] : [200, 40, 40]);
+  assert.ok(alike(paint(320, 180, half), paint(160, 90, half)));
+  assert.ok(!alike(paint(320, 180, half), paint(320, 180, other)));
+  assert.ok(isDark(paint(160, 90, () => [4, 4, 6])) && !isDark(paint(160, 90, half)));
 });

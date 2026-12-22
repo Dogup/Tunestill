@@ -12,7 +12,7 @@ const shots = {
   "player-open": [{ settings: look("player"), track: songs.time }, over],
   "player-calm": [{ settings: look("player", "light", { sleep: 28 }), track: { ...songs.time, repeat: true } }],
   "player-dark": [{ settings: look("player", "dark"), track: songs.long }],
-  "player-mix": [{ settings: look("player"), track: songs.mix, marks: chapters }, (a) => a.mouse("mouseMoved", 210, 317).then(() => pause(250))],
+  "player-mix": [{ settings: look("player"), track: songs.mix, marks: chapters }, (a) => a.mouse("mouseMoved", 210, 345).then(() => pause(250))],
   "player-waiting": [{ settings: look("player", "light", { waking: true }), track: { ...songs.time, playing: false } }],
   "player-black-bars": [{ settings: look("player"), track: songs.boxed }],
   "player-old-shape": [{ settings: look("player"), track: songs.old }],

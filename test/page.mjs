@@ -55,6 +55,25 @@ await check("search, and forgetting what was played", async () => {
   assert.equal(await a.js("document.querySelectorAll('.sleeve').length"), 2);
   await a.key("Escape"); await a.apply({ past: deck.slice(2) });
 });
+await check("the scene of the moment takes the place of the still, and only for its own song", async () => {
+  const picture = (c) => a.js(`(() => { const x = document.createElement("canvas"); x.width = 320; x.height = 180; const g = x.getContext("2d"); g.fillStyle = "${c}"; g.fillRect(0, 0, 320, 180); g.fillStyle = "#fff"; g.fillRect(40, 40, 90, 90); return x.toDataURL("image/jpeg"); })()`);
+  const src = () => a.js("document.getElementById('still').src"), before = await src(), green = await picture("#2a8f4a"), blue = await picture("#2a4a8f"), black = await a.js(`(() => { const x = document.createElement("canvas"); x.width = 320; x.height = 180; x.getContext("2d").fillRect(0, 0, 320, 180); return x.toDataURL("image/jpeg"); })()`);
+  await a.apply({ scene: { id: "AAAAAAAAAAA", url: green } }); await pause(200);
+  assert.equal(await src(), before);
+  const id = await a.js("document.getElementById('still').src.split('/')[4]");
+  await a.apply({ scene: { id, url: green } }); await a.until(`document.getElementById('still').src === ${JSON.stringify(green)}`, 2000);
+  await a.apply({ scene: { id, url: black } }); await pause(250);
+  assert.equal(await src(), green, "a black moment is passed over");
+  await a.apply({ scene: { id, url: blue } }); await a.until(`document.getElementById('still').src === ${JSON.stringify(blue)}`, 2000);
+  await a.apply({ scene: { id, url: "" } }); await a.until(`document.getElementById('still').src === ${JSON.stringify(before)}`, 2000);
+  assert.equal(await src(), before);
+});
+await check("the volume lies under the time and reaches the edge", async () => {
+  await a.show(player, 1);
+  const r = await a.js("(() => { const b = (s) => document.querySelector(s).getBoundingClientRect(); return { time: b('.time').bottom, vol: b('#volume').top, w: b('#volume').width, low: b('.sheet').height, main: b('#toggle').height }; })()");
+  assert.ok(r.vol >= r.time - 2 && r.w > 150, JSON.stringify(r));
+  assert.deepEqual([r.low, r.main], [126, 48]);
+});
 await check("the near card plays its song at once", async () => {
   await a.click(".peek.near", 1, 6);
   assert.deepEqual(await a.sent(), [{ cmd: "song", ...deck[0] }]);
@@ -102,7 +121,7 @@ await check("the tip on the line names the chapter, and the title follows the ch
   await a.show({ settings: look("player"), track: { ...songs.mix, t: 203.6 }, marks: chapters }, 1);
   assert.deepEqual([await text("#title"), await text("#place b")], ["Snowman", "2 / 10"]);
   assert.ok(await a.until("document.getElementById('title').textContent === 'Cotton Cloud'", 3000));
-  await a.mouse("mouseMoved", 210, 316);
+  await a.mouse("mouseMoved", 210, 344);
   await pause(120);
   assert.equal(await a.js("getComputedStyle(document.getElementById('seek-tip')).opacity"), "1");
   assert.match(await text("#seek-tip"), /^30:\d\d {2}Jiro Dreams$/);

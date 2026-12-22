@@ -1,6 +1,6 @@
 # Tunestill
 
-Tunestill is a small Windows player for YouTube music. It plays the sound, never the video: you see one still from the middle of it. Minimise it and it becomes a widget on your desktop.
+Tunestill is a small Windows player for YouTube music. It plays the sound, never the video: you see a still that changes with the video every 20 seconds. Minimise it and it becomes a widget on your desktop.
 
 [Download Tunestill for Windows](https://github.com/Dogup/Tunestill/releases/latest)
 

@@ -59,9 +59,17 @@ Player 380 x 436, widget 200 x 206. The window is larger by 20 px at the sides, 
 
 ## Movement
 
-Things move only when something changes hands, and they follow the deck. Next: the old still slides behind the sheet in one piece and the new one lights up from below it. Previous: the same still comes back the same way. The cards behind take a step forward. Stills never blend into each other, and the sheet and its buttons never move (320 and 360 ms). Apart from the waiting line nothing moves all the time, and the clock is drawn once a second.
+Things move only when something changes hands, and they follow the deck. Next: the old still slides behind the sheet in one piece and the new one lights up from below it. Previous: the same still comes back the same way. The cards behind take a step forward. The stills of two songs never blend into each other, and the sheet and its buttons never move (320 and 360 ms). Apart from the waiting line nothing moves all the time, and the clock is drawn once a second.
 
 When animations are off in Windows nothing changes place; one still softly turns into the other in 180 ms.
+
+## The panel
+
+126 px high, so that most of the player is picture. The buttons are 48 px. Beside them and as high together lie the time and, under it, the volume, which reaches the right edge.
+
+## The scene of the moment
+
+The first 20 seconds belong to the still. After that the picture shows, every 20 seconds and after a jump, what the video shows at that moment. It comes from the small previews YouTube uses while seeking (at most 320 x 180), so nothing more of the video is loaded. A black moment is passed over. When the scene is the same picture as the still, the sharper still stays. The scene takes over softly in 0.9 s, because the song did not change hands, and the accent stays that of the song.
 
 ## The still
 

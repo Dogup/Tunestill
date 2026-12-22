@@ -915,6 +915,7 @@ impl App {
             Ev::Menu(id) => return self.chosen(&id),
             Ev::Page(PageEvent::State(track)) => self.reported(*track),
             Ev::Page(PageEvent::Picked { id }) => if self.mode == Mode::Browse { self.leave_browse(Some(id)) },
+            Ev::Page(PageEvent::Scene { id, picture }) => self.apply(&serde_json::json!({ "scene": { "id": id, "url": picture } })),
             Ev::Page(PageEvent::Marks { id, marks }) => { self.marks = (id, marks); self.tell_marks(); }
             Ev::Unreachable => self.unreachable("Cannot reach YouTube. Are you online?"),
             Ev::PageLoading => {

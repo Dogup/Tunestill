@@ -1,4 +1,4 @@
-import { findBars, findBarsInBox, inOldShape, pickAccent, sleeveColour, stillNames, smallNames, isPlaceholder } from "./frame.js";
+import { findBars, findBarsInBox, inOldShape, shrink, isDark, alike, pickAccent, sleeveColour, stillNames, smallNames, isPlaceholder } from "./frame.js";
 import { clock, tidyTitle, chapterAt } from "./format.js";
 
 const root = document.documentElement;
@@ -28,21 +28,23 @@ function load(url) {
   });
 }
 
-/** The first of these pictures that exists, with its black bars and its pixels. */
+/** A picture with its black bars, its pixels and a tiny copy to compare it by. */
+async function study(url, w, h, old = false) {
+  const img = await load(url);
+  const g = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
+  g.drawImage(img, 0, 0, w, h);
+  const all = g.getImageData(0, 0, w, h).data;
+  const bars = old ? findBarsInBox(all, w, h) : findBars(all, w, h);
+  const x = Math.round(bars.left * w), y = Math.round(bars.top * h), cw = Math.round((1 - bars.left - bars.right) * w), ch = Math.round((1 - bars.top - bars.bottom) * h);
+  const pixels = g.getImageData(x, y, cw, ch).data;
+  await img.decode().catch(() => {});
+  return { url, bars, pixels, tiny: shrink(pixels, cw, ch) };
+}
+
+/** The first of these pictures that exists. */
 async function look(id, names, w, h) {
   for (const name of names) {
-    const url = `https://i.ytimg.com/vi/${id}/${name}.jpg`;
-    try {
-      const img = await load(url);
-      const g = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
-      g.drawImage(img, 0, 0, w, h);
-      const all = g.getImageData(0, 0, w, h).data;
-      const bars = inOldShape(name) ? findBarsInBox(all, w, h) : findBars(all, w, h);
-      const x = Math.round(bars.left * w), y = Math.round(bars.top * h);
-      const pixels = g.getImageData(x, y, Math.round((1 - bars.left - bars.right) * w), Math.round((1 - bars.top - bars.bottom) * h)).data;
-      await img.decode().catch(() => {});
-      return { url, bars, pixels };
-    } catch { /* try the next name */ }
+    try { return await study(`https://i.ytimg.com/vi/${id}/${name}.jpg`, w, h, inOldShape(name)); } catch { /* try the next name */ }
   }
   return null;
 }
@@ -80,7 +82,7 @@ function paintAccent(s) {
 
 /** Restarts a movement, even when the last one is still going. */
 function move(el, ...names) {
-  el.classList.remove("next", "back", "first", "enter", "step", "fresh");
+  el.classList.remove("next", "back", "first", "scene", "enter", "step", "fresh");
   void el.offsetWidth;
   el.classList.add(...names);
 }
@@ -98,6 +100,26 @@ async function showSong(id) {
   onScreen = s;
   paintAccent(s);
   move(front, way);
+  showScene();
+}
+
+/** What the video shows now. It takes over softly; the song and its colour stay the same. */
+let scene = { id: null, url: "" };
+async function showScene() {
+  const { id, url } = scene;
+  if (!id || id !== shownId) return;
+  const cover = await still(id);
+  let s = cover;
+  if (url) {
+    try { s = await study(url, 320, 180); } catch { return; }
+    if (isDark(s.tiny)) return; // a cut to black says nothing
+    if (cover && alike(s.tiny, cover.tiny)) s = cover; // the same picture, only sharper
+  }
+  if (scene.url !== url || id !== shownId || !s || s === onScreen || (s !== cover && onScreen && alike(s.tiny, onScreen.tiny))) return;
+  put($("ghost"), onScreen);
+  put($("still"), s);
+  onScreen = s;
+  move(front, "scene");
 }
 
 const stacked = ["", ""];
@@ -333,6 +355,7 @@ window.tunestill = {
   swap() { card.classList.add("swap"); setTimeout(() => card.classList.remove("swap"), 400); },
   apply(m) {
     if (m.past) past = m.past;
+    if (m.scene) { scene = m.scene; showScene(); }
     if (m.marks) marks = m.marks;
     if (m.settings) {
       const before = root.dataset.mode + root.dataset.theme;

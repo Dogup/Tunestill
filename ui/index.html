@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light" data-mode="player" data-state="empty">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://i.ytimg.com; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://i.ytimg.com data:; base-uri 'none'; form-action 'none'">
 <title>Tunestill</title>
 <link rel="stylesheet" href="style.css">
 </head>
@@ -65,9 +65,11 @@
         <button class="side" data-cmd="prev" title="Previous"><svg><use href="#i-prev"/></svg></button>
         <button class="main" id="toggle" data-cmd="toggle" title="Play"><svg><use href="#i-play"/></svg></button>
         <button class="side" data-cmd="next" title="Next"><svg><use href="#i-next"/></svg></button>
-        <span class="time"><b id="now">0:00</b><i id="total"></i></span>
-        <button class="quiet" id="mute" data-cmd="mute" title="Mute"><svg><use href="#i-sound"/></svg></button>
-        <input type="range" id="volume" min="0" max="100" value="60" step="1" aria-label="Volume">
+        <div class="beside">
+          <span class="time"><b id="now">0:00</b><i id="total"></i></span>
+          <button class="quiet" id="mute" data-cmd="mute" title="Mute"><svg><use href="#i-sound"/></svg></button>
+          <input type="range" id="volume" min="0" max="100" value="60" step="1" aria-label="Volume">
+        </div>
       </div>
       <button class="choose" data-cmd="browse"><svg><use href="#i-page"/></svg>Choose a song on YouTube</button>
     </div>
