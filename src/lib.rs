@@ -4,5 +4,6 @@ pub mod geometry;
 pub mod settings;
 pub mod sleep;
 pub mod song;
+pub mod rescue;
 pub mod stage;
 pub mod store;

@@ -12,6 +12,7 @@ use tunestill::{
     settings::{Last, Pin, Settings, Theme},
     sleep::Sleep,
     song::{History, Song},
+    rescue::Rescue,
     stage::Stage,
     store,
 };
@@ -91,7 +92,7 @@ struct App {
     sleep: Sleep,
     told_minutes: Option<u64>,
     told_title: String,
-    retried: Option<Instant>,
+    rescue: Rescue,
     /// When the person last asked for another song.
     chose_at: Option<Instant>,
     /// Until then, anything that starts by itself is stopped again.
@@ -184,7 +185,7 @@ impl App {
         let mut app = Self {
             window, ui, youtube: None, waiting: None, leave_at: None, proxy, data, mode, small: mode, stage: Stage::new(mode, false), page_on: None,
             track, heard_at: Instant::now(), leaving: Vec::new(), repeat: None, muted: false, loud_at: None, marks: Default::default(), history,
-            sleep: Sleep::Off, told_minutes: None, told_title: String::new(), retried: None, chose_at: None, quiet_until: None, tray_at: None,
+            sleep: Sleep::Off, told_minutes: None, told_title: String::new(), rescue: Rescue::default(), chose_at: None, quiet_until: None, tray_at: None,
             saved_at: Instant::now(), dirty: false, raised: false, glide: None, settings, tray, taskbar,
         };
         app.enter(mode);
@@ -432,7 +433,7 @@ impl App {
 
     fn toggle(&mut self) {
         let Some(track) = &self.track else { return self.browse() };
-        if track.error { return self.again(); }
+        if track.error { self.rescue.asked(); return self.again(); }
         if self.no_song_open() {
             // On the home page, or with no page at all, the shown song has to be opened first.
             let address = self.shown_address().unwrap_or_default();
@@ -586,22 +587,22 @@ impl App {
     fn again(&mut self) {
         let Some(address) = self.shown_address() else { return };
         if let Some(t) = &mut self.track { t.error = false; }
-        self.retried = Some(Instant::now());
+        self.rescue.opened(Instant::now());
         self.stage.picked();
         self.open(address);
         self.light();
         self.tell_ui(None);
     }
 
-    /// YouTube gave up on the song. One fresh try by itself in ten minutes; after that the person decides.
+    /// YouTube gave up on the song. It is opened again as long as that brings more music; after that the person decides.
     fn failed(&mut self, mut new: Track) {
-        let since = self.retried.map(|t| t.elapsed());
-        if since.is_some_and(|s| s < Duration::from_secs(4)) { return; } // still the old page
+        if self.rescue.from_old_page(Instant::now()) { return; }
         // While paused it is nobody's concern: the broken page goes, and play opens the song again where it was.
         if self.mode != Mode::Browse && self.stage.stopped_by_person(Instant::now()) { return self.rest(); }
         if let Some(l) = self.settings.last.as_ref().filter(|l| l.id == new.id) { (new.t, new.d) = (l.t, l.d); }
+        let again = self.mode != Mode::Browse && self.rescue.broke(&new.id);
         self.track = Some(new);
-        if self.mode != Mode::Browse && since.is_none_or(|s| s > Duration::from_secs(600)) { return self.again(); }
+        if again { return self.again(); }
         self.stage.nothing_to_play();
         self.light();
         self.tell_ui(None);
@@ -633,6 +634,7 @@ impl App {
         }
         self.stage.heard(new.playing, Instant::now());
         self.stage.reported(new.playing && !new.ad && !new.stuck, new.t);
+        self.rescue.heard(&new.id, new.playing && !new.ad && !new.stuck, new.t, Instant::now());
         // The song is over when YouTube moves on. When the person moved on, the timer goes with them.
         if !new.ad && self.sleep.song_ended(&new.id) {
             if self.chose_at.is_some_and(|t| t.elapsed() < Duration::from_secs(10)) { self.sleep.follow(&new.id); } else { self.fall_asleep(false); }

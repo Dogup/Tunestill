@@ -22,6 +22,8 @@ async function second() {
   a.say(`js window.ipc.postMessage(JSON.stringify({type:"state",id:"${id}",title:"x",t:0,d:0,volume:5,error:true}))`);
   check("opened the page again after an error", await a.until((n) => n.on === true && n.waking, 3000));
   check("went on where it was", await a.until((n) => song(n)?.id === id && playing(n) && song(n).t >= stop - 5 && n.on === false, 20000), `t=${song(a.now)?.t}`);
+  await pause(5000); const later = song(a.now)?.t; a.say(`js window.ipc.postMessage(JSON.stringify({type:"state",id:"${id}",title:"x",t:0,d:0,volume:5,error:true}))`);
+  check("opened it again after a second break as well", await a.until((n) => n.on === true && n.waking, 3000) && await a.until((n) => song(n)?.id === id && playing(n) && song(n).t >= later - 5 && n.on === false, 20000), `t=${song(a.now)?.t}`);
   // Opened near its end: seeking in a new session can wait a long time for YouTube.
   a.say({ cmd: "link", text: `https://youtu.be/${video}?t=356` }); await a.until((n) => song(n)?.id === video && playing(n) && n.on === false, 20000);
   check("moved on by itself while hidden when the song ended", await a.until((n) => song(n)?.id !== video && playing(n), 25000), song(a.now)?.title);
