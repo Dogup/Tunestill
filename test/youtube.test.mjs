@@ -269,6 +269,23 @@ test("keeps a lowered volume after a reload and after a restart", () => {
   assert.equal(again.w.localStorage.o["yt-player-volume"], undefined, "an old starting value must not replace the new one");
 });
 
+test("another song opens inside the page, and the page is loaded only when YouTube does not follow", () => {
+  const url = "https://www.youtube.com/watch?v=FyQ_5uLyFMo", go = (p) => p.run({ cmd: "go", id: "FyQ_5uLyFMo", list: null, t: 0, url });
+  const p = page(), asked = [];
+  p.found["ytd-app"] = { fire: (name, m) => asked.push([name, m.endpoint.watchEndpoint.videoId]) };
+  go(p);
+  assert.deepEqual(asked, [["yt-navigate", "FyQ_5uLyFMo"]]);
+  p.pass(3900);
+  assert.equal(p.did("assign").length, 0);
+  p.pass(200);
+  assert.deepEqual(p.did("assign"), [["assign", url]]);
+
+  const good = page();
+  good.found["ytd-app"] = { fire: () => { good.go("/watch?v=FyQ_5uLyFMo"); good.found["#movie_player"].getVideoData = () => ({ video_id: "FyQ_5uLyFMo" }); } };
+  go(good); good.pass(5000);
+  assert.equal(good.did("assign").length, 0);
+});
+
 test("reports in time even when events pile up", () => {
   const p = page();
   p.flush(); p.sent.length = 0;

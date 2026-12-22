@@ -188,6 +188,8 @@ pub enum PageCommand {
     Prev,
     /// The next video, even in the middle of a mix.
     Onward,
+    /// Any other song, without loading the page again. `url` is the way out when YouTube does not follow.
+    Go { id: String, list: Option<String>, t: f64, url: String },
     /// Another song of the open list.
     Jump { id: String },
     Seek { t: f64 },

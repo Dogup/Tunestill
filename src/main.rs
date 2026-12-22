@@ -384,7 +384,7 @@ impl App {
         self.waiting = Some(address);
         self.page_on = None;
         if started.is_err() {
-            let _ = self.proxy.send_event(Ev::Extensions(extensions::Outcome { fresh: false, failed: vec!["reklam engelleyici".into()] }));
+            let _ = self.proxy.send_event(Ev::Extensions(extensions::Outcome { fresh: false, failed: vec!["ad blocker".into()] }));
         }
         let (w, h) = geometry::size(self.mode, self.settings.scale);
         self.lay_out(w, h);
@@ -507,6 +507,12 @@ impl App {
         self.show_ahead(&song, from, same_list || next_one);
         if same_list { self.page(&PageCommand::Jump { id: song.id }); }
         else if next_one { self.page(&PageCommand::Onward); }
+        else if open && self.mode != Mode::Browse {
+            self.stage.go();
+            if let Some(t) = &mut self.track { (t.playing, t.stuck) = (true, true); }
+            let url = address::watch_url(&song.id, song.list.as_deref(), from);
+            self.page(&PageCommand::Go { id: song.id, list: song.list, t: from, url });
+        }
         else {
             self.stage.picked();
             self.open(address::watch_url(&song.id, song.list.as_deref(), from));

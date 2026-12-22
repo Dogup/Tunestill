@@ -226,6 +226,7 @@
     }), 400);
   }
 
+  let going = 0; // only the last choice may still load the page
   const run = {
     resume(p) { p.playVideo(); },
     pause(p) { p.pauseVideo(); },
@@ -237,6 +238,15 @@
     next(p) {
       const t = p.getCurrentTime(), mark = marksNow().find((m) => m.t > t + 1);
       if (mark) p.seekTo(mark.t, true); else run.onward(p);
+    },
+    go(p, m) {
+      const watchEndpoint = { videoId: m.id };
+      if (m.list) watchEndpoint.playlistId = m.list;
+      if (m.t > 0) watchEndpoint.startTimeSeconds = Math.floor(m.t);
+      const url = m.url.replace(location.origin, "");
+      quiet(() => $("ytd-app").fire("yt-navigate", { endpoint: { commandMetadata: { webCommandMetadata: { url, webPageType: "WEB_PAGE_TYPE_WATCH", rootVe: 3832 } }, watchEndpoint } }));
+      clearTimeout(going);
+      going = setTimeout(() => { if (videoId() !== m.id || quiet(() => player().getVideoData().video_id) !== m.id) location.assign(m.url); }, 4000);
     },
     onward(p) {
       const list = quiet(() => p.getPlaylist(), null), button = $(".ytp-next-button");
