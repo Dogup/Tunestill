@@ -1,0 +1,79 @@
+# Kare
+
+Kare is a small Windows player for YouTube music. It plays the sound, never the video: you see one still from the middle of it. Minimise it and it becomes a widget on your desktop.
+
+[Download Kare for Windows](https://github.com/Dogup/Kare/releases/latest)
+
+![Kare playing a song, its open deck, and two desktop widgets](docs/kare.png)
+
+*The songs and artwork in this picture are made up.*
+
+Extract the ZIP and run Kare.exe. Installation and administrator privileges are not required. The executable is unsigned and Windows may display a warning. Kare needs Windows 10 or 11 x64 with Microsoft Edge WebView2, which Windows 11 already has. It was tested on Windows 11 only.
+
+## Why
+
+Leaving a browser open all day just to hear music costs memory and processor time for a picture nobody watches. Measured on one computer with the same video:
+
+| | Memory | Processor |
+| --- | --- | --- |
+| Kare, playing | 267 MB | 6% of one core |
+| Kare, after a long pause | 87 MB | under 1% |
+| The YouTube page open inside Kare | 435 MB | 15% of one core |
+
+Kare keeps the YouTube page visible to the browser engine until the first sound, then tells it that nobody is looking. From then on the engine stops decoding the video.
+
+## Using it
+
+Press **Choose a song on YouTube** and click a video. The real YouTube page opens in the same window and Kare returns to the player. To use your own account, sign in on that page.
+
+- Paste a YouTube link with Ctrl+V, or drop one on the window.
+- The card right behind the picture is the next song. Click it to play it.
+- The card at the very back opens the deck: what is next, what you played last, and search. Music keeps playing while you search.
+- In long mixes with chapters, every chapter counts as a song.
+
+| Action | Result |
+| --- | --- |
+| Minimise, or double-click the picture | Switch to the desktop widget |
+| Drag the picture | Move the window |
+| Point at Kare in the taskbar | Previous, play or pause, and next under the preview |
+| Mouse wheel | Volume |
+| Right-click | All options: repeat, shuffle, sleep timer, theme, widget position |
+| Space, ← →, ↑ ↓ | Play or pause, 10 seconds, volume |
+| N, P, M, R, L, D | Next, previous, mute, repeat, like, deck |
+
+Closing the window hides Kare in the tray and the music goes on. To quit, right-click and choose **Quit Kare**.
+
+## Privacy
+
+Kare has no server of its own and collects nothing. Your YouTube session, settings and the last 20 songs stay in `%LOCALAPPDATA%\Kare`. To remove everything, turn off start with Windows if you used it, quit Kare and delete that folder.
+
+## Ad blocking and extensions
+
+The ZIP includes an unmodified copy of [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), a separate program under GPL-3.0. It does not update itself inside Kare. When ads come back, replace the contents of `%LOCALAPPDATA%\Kare\extensions\ubol` with the latest `chromium.zip` and restart Kare. Other unpacked Chromium extensions go into their own folder next to it.
+
+Blocking ads is against the YouTube Terms of Service. To run Kare without it, delete the `extensions` folder from the extracted ZIP before the first start.
+
+## Good to know
+
+Kare is an independent project and is not affiliated with YouTube or Google. It drives the normal YouTube page, so a change on YouTube's side can break it until Kare is updated.
+
+## Build
+
+Build on Windows x64 with [Rust](https://rustup.rs) and the Visual Studio C++ build tools. Run `./build.ps1` to create the release ZIP in `release`.
+
+```powershell
+cargo test --lib
+node --test test/ui.test.mjs test/youtube.test.mjs
+node test/page.mjs
+```
+
+`test/page.mjs` clicks and types through the interface in an invisible Chrome. The design decisions are in [DESIGN.md](DESIGN.md).
+
+Two more scripts drive an invisible, muted copy built with `cargo build --features probe`:
+
+- `node test/offline.mjs <exe> <empty folder>` checks what Kare does without a connection.
+- `node test/e2e.mjs <exe> <empty folder>` uses the real YouTube. Run it again on the same folder with `second` and then `third` at the end for the other parts. Do not repeat it many times in a row: YouTube slows down anonymous sessions that start often.
+
+## License
+
+[MIT](LICENSE). The licences of the libraries used are in `THIRD-PARTY.txt` inside the ZIP.

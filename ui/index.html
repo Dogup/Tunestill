@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en" data-theme="light" data-mode="player" data-state="empty">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://i.ytimg.com; base-uri 'none'; form-action 'none'">
+<title>Kare</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<svg hidden>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.500v15l12-7.500z" class="f"/></symbol>
+  <symbol id="i-again" viewBox="0 0 24 24"><path d="M18.500 12a6.500 6.500 0 1 1-2-4.700M18.500 4.500v4h-4"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M7 5h3.600v14H7zM13.400 5H17v14h-3.600z" class="f"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 5.500v13L9 12z" class="f"/><path d="M6 5.500v13"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 5.500v13L15 12z" class="f"/><path d="M18 5.500v13"/></symbol>
+  <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" class="f"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11"/></symbol>
+  <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" class="f"/><path d="M16 9.500l5 5M21 9.500l-5 5"/></symbol>
+  <symbol id="i-like" viewBox="0 0 24 24"><path d="M12 19.500S4.500 15 4.500 9.600A3.900 3.900 0 0 1 12 8a3.900 3.900 0 0 1 7.500 1.600c0 5.400-7.500 9.900-7.500 9.900z"/></symbol>
+  <symbol id="i-page" viewBox="0 0 24 24"><rect x="3.500" y="5.500" width="17" height="13" rx="3.500"/><path d="M10 9.200v5.600l4.800-2.800z" class="f"/></symbol>
+  <symbol id="i-deck" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="8.500" rx="2.500"/><path d="M6 7.700h12M8.500 4.500h7"/></symbol>
+  <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M5 11.500V10a3.500 3.500 0 0 1 3.500-3.500H18M15.500 3.800L18.200 6.500l-2.700 2.700M19 12.500V14a3.500 3.500 0 0 1-3.500 3.500H6M8.500 20.200l-2.700-2.700 2.700-2.700"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.200A7.600 7.600 0 1 1 9.800 5a6.100 6.100 0 0 0 9.200 9.200z"/></symbol>
+  <symbol id="i-small" viewBox="0 0 24 24"><path d="M6 17h12"/></symbol>
+  <symbol id="i-large" viewBox="0 0 24 24"><path d="M13.500 5.500h5v5M10.500 18.500h-5v-5M18.500 5.500l-5.500 5.500M5.500 18.500l5.500-5.500"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.010M12 12h.010M18 12h.010" stroke-width="2.600"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.500 6L8.500 12l6 6"/></symbol>
+</svg>
+
+<main id="card" aria-label="Kare music player">
+  <button class="peek far" data-cmd="deck" tabindex="-1" aria-hidden="true"><img alt="" crossorigin="anonymous"></button>
+  <button class="peek near" data-cmd="card" tabindex="-1" aria-hidden="true"><img alt="" crossorigin="anonymous"></button>
+  <section class="front">
+    <div class="picture" id="picture"><img id="still" alt="" crossorigin="anonymous"><img id="ghost" alt="" crossorigin="anonymous"><button class="blank" data-cmd="browse" tabindex="-1" aria-hidden="true"><svg><use href="#i-play"/></svg></button></div>
+    <div class="chips">
+      <div class="chip" id="states"><span id="on-repeat" title="This song repeats"><svg><use href="#i-repeat"/></svg></span><span id="on-sleep" title="Sleep timer"><svg><use href="#i-moon"/></svg><b></b></span></div>
+      <div class="chip" id="place"><b></b><span></span></div>
+    </div>
+    <div class="tools">
+      <button data-cmd="deck" title="Open the deck: search, up next, recently played"><svg><use href="#i-deck"/></svg></button>
+      <button data-cmd="browse" title="Open YouTube"><svg><use href="#i-page"/></svg></button>
+      <button data-cmd="menu" title="Options"><svg><use href="#i-more"/></svg></button>
+      <button data-cmd="widget" class="only-player" title="Shrink to widget"><svg><use href="#i-small"/></svg></button>
+      <button data-cmd="player" class="only-widget" title="Open player"><svg><use href="#i-large"/></svg></button>
+      <button data-cmd="hide" class="only-player" title="Hide in the tray, the music goes on"><svg><use href="#i-close"/></svg></button>
+    </div>
+    <div id="level" aria-hidden="true"><svg><use href="#i-sound"/></svg><i></i><b></b></div>
+    <section class="deck" id="deck" aria-label="Deste">
+      <form id="find" autocomplete="off">
+        <input type="text" id="words" maxlength="200" spellcheck="false" placeholder="Search YouTube or paste a link" aria-label="Search YouTube or paste a link">
+        <button type="button" data-cmd="deck" title="Close the deck"><svg><use href="#i-close"/></svg></button>
+      </form>
+      <div id="cards"></div>
+    </section>
+    <div class="sheet">
+      <svg class="line" id="line" aria-hidden="true"><path id="line-rail"/><path id="line-path"/><path id="line-marks"/><path id="line-run"/><circle id="line-dot" r="5.500"/></svg>
+      <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Position">
+      <output id="seek-tip"></output>
+      <div class="words">
+        <h1 id="title">No song chosen</h1>
+        <p id="author">Open YouTube or drop a link here</p>
+      </div>
+      <button id="like" class="quiet" data-cmd="like" title="Like"><svg><use href="#i-like"/></svg></button>
+      <div class="controls">
+        <button class="side" data-cmd="prev" title="Previous"><svg><use href="#i-prev"/></svg></button>
+        <button class="main" id="toggle" data-cmd="toggle" title="Play"><svg><use href="#i-play"/></svg></button>
+        <button class="side" data-cmd="next" title="Next"><svg><use href="#i-next"/></svg></button>
+        <span class="time"><b id="now">0:00</b><i id="total"></i></span>
+        <button class="quiet" id="mute" data-cmd="mute" title="Mute"><svg><use href="#i-sound"/></svg></button>
+        <input type="range" id="volume" min="0" max="100" value="60" step="1" aria-label="Volume">
+      </div>
+      <button class="choose" data-cmd="browse"><svg><use href="#i-page"/></svg>Choose a song on YouTube</button>
+    </div>
+    <div id="drop" aria-hidden="true">Drop to play</div>
+  </section>
+</main>
+
+<div id="note" role="status"></div>
+
+<header id="bar">
+  <button data-cmd="player" title="Go back without changing the song"><svg><use href="#i-back"/></svg>Back to Kare</button>
+  <span id="bar-title">Click a video to play it in Kare</span>
+  <button data-cmd="hide" title="Hide in the tray"><svg><use href="#i-close"/></svg></button>
+</header>
+<script type="module" src="app.js"></script>
+</body>
+</html>

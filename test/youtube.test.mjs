@@ -1,0 +1,344 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import fs from "node:fs";
+
+const code = fs.readFileSync(new URL("../ui/youtube.js", import.meta.url), "utf8");
+
+/** A stand-in for the YouTube page: one player, one video, recorded calls. */
+const shelf = (o = {}) => ({ o, setItem(k, v) { o[k] = String(v); }, getItem: (k) => o[k] ?? null });
+
+function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = false, list = null, ad = false, start, tab = shelf(), before = null, data = null, length = 370 } = {}) {
+  const calls = [], sent = [], listeners = {}, timers = [];
+  const video = { paused: false, ended: false, muted: false, loop: false, currentTime: 42, duration: length, readyState: 4 };
+  const loud = { v: 62 };
+  const note = (name) => (...args) => { calls.push([name, ...args]); };
+  const player = {
+    classList: { contains: (c) => ad && c === "ad-showing" },
+    querySelector: () => video,
+    getPlayerState: () => 1,
+    getVideoData: () => ({ video_id: "iHzGIVI81H4", title: "Time", author: "Khruangbin", isLive: false }),
+    getCurrentTime: () => video.currentTime,
+    getDuration: () => length,
+    isMuted: () => video.muted,
+    getVolume: () => loud.v,
+    getPlaylist: () => list,
+    getPlaylistIndex: () => 1,
+    getPlaylistId: () => "PLx",
+    pauseVideo: note("pause"), playVideo: note("play"), seekTo: note("seek"), setVolume: (v) => { loud.v = v; calls.push(["volume", v]); }, playVideoAt: note("at"),
+    unMute: note("unmute"), mute: note("mute"), nextVideo: note("next"), previousVideo: note("prev"),
+  };
+  const found = { "#movie_player": player, ".ytp-next-button": { click: note("next-button") } };
+  if (data) found["ytd-watch-flexy"] = { data };
+  const dialog = { offsetParent: {}, querySelector: () => ({ click: note("confirm") }) };
+  if (ad) found[".ytp-skip-ad-button, .ytp-ad-skip-button-modern"] = { click: note("skip-ad") };
+  const on = (name, f) => { (listeners[name] ??= []).push(f); };
+  let now = 0;
+  const keys = {};
+  const later = (f, ms) => { const t = { f, at: now + ms }; timers.push(t); return t; };
+  const u = new URL(url);
+  const w = {
+    location: { origin: u.origin, href: url, pathname: u.pathname, search: u.search, replace: note("replace"), assign: note("assign") },
+    localStorage: shelf(), sessionStorage: tab, __kareStart: start,
+    ipc: { postMessage: (m) => sent.push(JSON.parse(m)) },
+    history: { back: note("back") },
+    navigation: { canGoBack: !!before, currentEntry: { index: 1 }, entries: () => [{ url: before }, { url }] },
+    document: { dispatchEvent: (e) => calls.push(["key", e.type, e.key]), hidden: false, querySelector: (s) => found[s] ?? null, querySelectorAll: () => [], addEventListener: on },
+    addEventListener: on,
+    setTimeout: later,
+    setInterval: (f, ms) => { const me = {}, again = () => { if (me.stopped) return; f(); later(again, ms); }; later(again, ms); return me; },
+    clearInterval: (t) => { t.stopped = true; },
+    KeyboardEvent: class { constructor(type, more) { Object.assign(this, more, { type }); } },
+    Event: class { constructor(type) { this.type = type; } }, encodeURIComponent,
+    clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
+    URLSearchParams,
+    navigator: { mediaSession: { setActionHandler(k, f) { keys[k] = f; } } },
+  };
+  w.window = w;
+  const loudness = () => JSON.parse(JSON.parse(w.localStorage.o["yt-player-volume"]).data);
+  w.top = framed ? {} : w;
+  vm.runInNewContext(code, w);
+  return {
+    w, calls, sent, video, loudness, tab, keys, found, loud,
+    ask: (open) => { found["yt-confirm-dialog-renderer"] = open ? dialog : null; },
+    unload: () => { found["#movie_player"] = null; },
+    did: (name) => calls.filter((c) => c[0] === name),
+    flush: () => { for (const t of timers.splice(0)) t.f(); },
+    pass: (ms) => { now += ms; for (const t of timers.filter((t) => t.at <= now)) { timers.splice(timers.indexOf(t), 1); t.f(); } },
+    run: (m) => w.__kare.run(m),
+    fire: (name, e = {}) => (listeners[name] ?? []).forEach((f) => f(e)),
+    go: (path) => { const x = new URL(path, url); w.location.pathname = x.pathname; w.location.search = x.search; },
+  };
+}
+const picked = (p) => p.sent.filter((m) => m.type === "picked").length;
+
+test("stays out of frames and the Google sign-in page", () => {
+  assert.equal(page({ framed: true }).w.__kare, undefined);
+  assert.equal(page({ url: "https://accounts.google.com/signin" }).w.__kare, undefined);
+});
+
+test("reports the song and what is next", () => {
+  const p = page({ list: ["aaaaaaaaaaa", "iHzGIVI81H4", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"] });
+  p.fire("playing");
+  p.flush();
+  const s = p.sent.at(-1);
+  assert.deepEqual([s.id, s.title, s.playing, s.t, s.d, s.volume], ["iHzGIVI81H4", "Time", true, 42, 370, 62]);
+  assert.deepEqual(s.next.map((n) => n.id), ["bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"]);
+  assert.equal(s.next[0].list, "PLx", "so the list can go on when chosen from the deck");
+  assert.deepEqual([s.list.index, s.list.count], [2, 5]);
+});
+
+test("play and pause name the wanted state, asking twice does not undo it", () => {
+  const p = page();
+  p.run({ cmd: "pause" }); p.run({ cmd: "pause" }); p.run({ cmd: "resume" });
+  assert.deepEqual([p.did("pause").length, p.did("play").length], [2, 1]);
+});
+
+// The shapes below were copied from a real page on 22 December 2026.
+const lockup = (id, title, author, type = "LOCKUP_CONTENT_TYPE_VIDEO") => ({ lockupViewModel: { contentId: id, contentType: type, metadata: { lockupMetadataViewModel: { title: { content: title }, metadata: { contentMetadataViewModel: { metadataRows: [{ metadataParts: [{ text: { content: author } }] }] } } } } } });
+const chapter = (t, title) => ({ chapterRenderer: { title: { simpleText: title }, timeRangeStartMillis: t * 1000 } });
+const real = (marks = []) => ({
+  currentVideoEndpoint: { watchEndpoint: { videoId: "iHzGIVI81H4" } },
+  contents: { twoColumnWatchNextResults: { secondaryResults: { secondaryResults: { results: [{ itemSectionRenderer: { contents: [lockup("UXwJ9RwdyHs", "Hyperfocus", "Work With Paul"), lockup("iHzGIVI81H4", "Time", "Khruangbin"), lockup("RDabcdefghi", "Mix", "YouTube", "LOCKUP_CONTENT_TYPE_PLAYLIST"), lockup("dNuI6ViswoE", "Quiet Session", "Rainy Lofi Desk"), { continuationItemRenderer: {} }] } }] } } } },
+  playerOverlays: { playerOverlayRenderer: {
+    autoplay: { playerOverlayAutoplayRenderer: { videoId: "wAPCSnAhhC8", videoTitle: { simpleText: "2 A.M Study Session" }, byline: { runs: [{ text: "Lofi Girl" }] } } },
+    decoratedPlayerBarRenderer: { decoratedPlayerBarRenderer: { playerBar: { multiMarkersPlayerBarRenderer: { markersMap: [{ key: "DESCRIPTION_CHAPTERS", value: { chapters: marks } }] } } } },
+  } },
+});
+const songs = [chapter(0, "Intro"), chapter(15, "WYS - Snowman"), chapter(205, "Fatb - Cotton Cloud"), chapter(328, "rook1e")];
+
+test("without a list, gives what YouTube plays next and then its suggestions by name", () => {
+  const p = page({ data: real() });
+  p.fire("playing"); p.flush();
+  assert.deepEqual(p.sent.at(-1).next.map((n) => [n.id, n.title, n.author]), [["wAPCSnAhhC8", "2 A.M Study Session", "Lofi Girl"], ["UXwJ9RwdyHs", "Hyperfocus", "Work With Paul"], ["dNuI6ViswoE", "Quiet Session", "Rainy Lofi Desk"]]);
+});
+
+test("reports the chapters of a long mix once, next and previous move by chapter", () => {
+  const p = page({ data: real(songs), length: 3674 });
+  p.fire("playing"); p.pass(100); p.fire("pause"); p.pass(100);
+  const told = p.sent.filter((m) => m.type === "marks");
+  assert.deepEqual([told.length, told[0].marks.length, told[0].marks[1]], [1, 4, { t: 15, title: "WYS - Snowman" }]);
+  p.run({ cmd: "next" });
+  p.video.currentTime = 207; p.run({ cmd: "prev" });
+  p.video.currentTime = 300; p.run({ cmd: "prev" });
+  assert.deepEqual(p.did("seek").map((c) => c[1]), [205, 15, 205]);
+  p.video.currentTime = 400; p.run({ cmd: "next" });
+  assert.equal(p.did("next-button").length, 1, "after the last chapter comes the next video");
+  p.video.currentTime = 20; p.run({ cmd: "onward" });
+  assert.equal(p.did("next-button").length, 2, "choosing from the deck leaves the mix");
+});
+
+test("chapters of a short song do not change the buttons", () => {
+  const p = page({ data: real(songs) });
+  p.fire("playing"); p.flush();
+  assert.equal(p.sent.filter((m) => m.type === "marks").length, 0);
+  p.run({ cmd: "next" });
+  assert.equal(p.did("next-button").length, 1);
+});
+
+test("opens a card inside the same list, or its own page when it is not in the list", () => {
+  const p = page({ list: ["aaaaaaaaaaa", "iHzGIVI81H4", "bbbbbbbbbbb"] });
+  p.run({ cmd: "jump", id: "bbbbbbbbbbb" });
+  p.run({ cmd: "jump", id: "zzzzzzzzzzz" });
+  assert.deepEqual([p.did("at"), p.did("assign")], [[["at", 2]], [["assign", "/watch?v=zzzzzzzzzzz"]]]);
+});
+
+test("fades out at bedtime and restores the volume once stopped", () => {
+  const p = page();
+  p.run({ cmd: "fade", s: 8 });
+  for (let i = 0; i < 20; i++) p.pass(200);
+  assert.ok(p.loud.v > 25 && p.loud.v < 37, `volume halfway ${p.loud.v}`);
+  assert.equal(p.sent.at(-1).volume, 62, "the faded level is not taken for the person's own");
+  assert.equal(p.did("pause").length, 0);
+  for (let i = 0; i < 25; i++) p.pass(200);
+  assert.deepEqual([p.did("pause").length, p.loud.v, p.loudness().volume], [1, 62, 62]);
+});
+
+test("play during the fade brings the volume back at once", () => {
+  const p = page();
+  p.run({ cmd: "fade", s: 8 });
+  for (let i = 0; i < 20; i++) p.pass(200);
+  p.run({ cmd: "resume" });
+  for (let i = 0; i < 40; i++) p.pass(200);
+  assert.deepEqual([p.loud.v, p.did("pause").length], [62, 0]);
+});
+
+test("reports being stuck on a slow line, and YouTube's own reason on an error", () => {
+  const p = page();
+  p.video.readyState = 2; p.fire("waiting"); p.flush();
+  assert.equal(p.sent.at(-1).stuck, true);
+  Object.assign(p.video, { currentTime: 0, paused: true });
+  p.found[".ytp-error-content-wrap-reason"] = { innerText: "Video unavailable\nDetails" };
+  p.fire("pause"); p.flush();
+  assert.deepEqual([p.sent.at(-1).error, p.sent.at(-1).reason, p.sent.at(-1).stuck], [true, "Video unavailable", false]);
+});
+
+test("searching while music plays does not reload the page, and still finds results without the search box", () => {
+  const p = page(), box = { focus() {}, dispatchEvent() {}, value: "" };
+  p.found[".ytp-miniplayer-button"] = { click: () => p.calls.push(["corner"]) };
+  p.found["input[name=search_query]"] = box;
+  p.found["yt-searchbox button[class*=earchButton], button#search-icon-legacy"] = { click: () => { p.calls.push(["search", box.value]); p.go("/results?search_query=x"); } };
+  p.run({ cmd: "search", text: "barış manço" });
+  p.pass(500); p.pass(3000);
+  assert.deepEqual([p.did("corner").length, p.did("search"), p.did("assign").length], [1, [["search", "barış manço"]], 0]);
+  const q = page();
+  q.run({ cmd: "search", text: "a&b" }); q.pass(500); q.pass(3000);
+  assert.deepEqual(q.did("assign"), [["assign", "/results?search_query=a%26b"]]);
+  // A box that cannot be written into (YouTube has a hidden one for pictures) must not swallow the search.
+  const r = page();
+  r.found["input[name=search_query]"] = { focus() {}, dispatchEvent() {}, set value(v) { throw new Error("InvalidStateError"); } };
+  r.run({ cmd: "search", text: "a" }); r.pass(500); r.pass(3000);
+  assert.equal(r.did("assign").length, 1);
+});
+
+test("the fallback does not undo a quick click on a result", () => {
+  const p = page();
+  p.run({ cmd: "search", text: "a" }); p.pass(500);
+  p.go("/results?search_query=a"); p.fire("yt-navigate-finish");
+  p.fire("click", { isTrusted: true, type: "click" }); p.go("/watch?v=bbbbbbbbbbb"); p.fire("yt-navigate-finish");
+  p.pass(3000);
+  assert.deepEqual([picked(p), p.did("assign").length], [1, 0]);
+});
+
+test("reports the keyboard's next key as the person's own choice", () => {
+  const p = page({ list: ["iHzGIVI81H4", "bbbbbbbbbbb"] });
+  p.fire("playing"); p.flush();
+  assert.equal(p.sent.at(-1).hand, false);
+  p.keys.nexttrack(); p.fire("playing"); p.flush();
+  assert.equal(p.sent.at(-1).hand, true);
+});
+
+test("uses the shortcut for the corner player where YouTube has no button for it", () => {
+  const p = page();
+  p.run({ cmd: "corner" });
+  assert.deepEqual(p.did("key"), [["key", "keydown", "i"]]);
+});
+
+test("previous: back to the start, or back in the list when at the start", () => {
+  const p = page({ list: ["a", "b"] });
+  p.run({ cmd: "prev" });
+  assert.deepEqual(p.did("seek"), [["seek", 0, true]]);
+  p.video.currentTime = 2;
+  p.run({ cmd: "prev" });
+  assert.equal(p.did("prev").length, 1);
+});
+
+test("setting the volume ends mute, an unknown command does nothing", () => {
+  const p = page();
+  p.video.muted = true;
+  p.run({ cmd: "volume", v: 30 });
+  assert.deepEqual([p.did("unmute").length, p.did("volume")], [1, [["volume", 30]]]);
+  const n = p.calls.length;
+  p.run({ cmd: "constructor" });
+  p.run({ cmd: "unknown" });
+  assert.equal(p.calls.length, n);
+});
+
+test("an ad that slips through is muted and wound to its end", () => {
+  const p = page({ ad: true });
+  p.flush();
+  assert.equal(p.video.muted, true);
+  assert.equal(p.did("skip-ad").length, 1);
+  assert.ok(p.video.currentTime > 369);
+});
+
+test("browsing ends when the person opens a video, not when a list moves on", () => {
+  const p = page();
+  p.go("/watch?v=FyQ_5uLyFMo");
+  p.fire("yt-navigate-finish");
+  assert.equal(picked(p), 0);
+  p.fire("click", { isTrusted: true, type: "click" });
+  p.go("/watch?v=5qChxU4BHVE");
+  p.fire("yt-navigate-finish");
+  assert.equal(picked(p), 1);
+});
+
+test("opens Shorts as ordinary videos", () => {
+  const p = page();
+  p.go("/shorts/5qChxU4BHVE");
+  p.fire("yt-navigate-finish");
+  assert.deepEqual(p.did("replace"), [["replace", "/watch?v=5qChxU4BHVE"]]);
+});
+
+test("keeps a lowered volume after a reload and after a restart", () => {
+  const p = page({ start: { volume: 35 } });
+  assert.deepEqual(p.loudness(), { volume: 35, muted: false });
+  p.run({ cmd: "volume", v: 20 });
+  assert.equal(p.loudness().volume, 20);
+  const again = page({ start: { volume: 35 }, tab: p.tab });
+  assert.equal(again.w.localStorage.o["yt-player-volume"], undefined, "an old starting value must not replace the new one");
+});
+
+test("reports in time even when events pile up", () => {
+  const p = page();
+  p.flush(); p.sent.length = 0;
+  for (let i = 0; i < 10; i++) { p.fire("volumechange"); p.pass(40); }
+  assert.ok(p.sent.length >= 3, `${p.sent.length} reports`);
+});
+
+test("says so again when YouTube starts a video over and the time begins to move", () => {
+  const p = page();
+  p.pass(100); p.pass(100);
+  p.video.currentTime = 0;
+  p.fire("emptied"); p.fire("playing"); p.pass(60);
+  assert.equal(p.sent.at(-1).t, 0);
+  p.video.currentTime = 0.4;
+  p.pass(300); p.pass(60);
+  assert.equal(p.sent.at(-1).t, 0.4, "without this the next report is 10 seconds away");
+  p.sent.length = 0;
+  p.pass(300); p.pass(300);
+  assert.equal(p.sent.length, 0, "once is enough");
+});
+
+test("the keyboard's next and previous work on a single video too", () => {
+  const p = page();
+  p.keys.nexttrack = null; // YouTube clears it for a video without a list
+  p.fire("playing");
+  p.keys.nexttrack();
+  assert.equal(p.did("next-button").length, 1);
+  p.keys.previoustrack();
+  assert.deepEqual(p.did("seek")[0], ["seek", 0, true]);
+});
+
+test("answers 'still watching?' only while hidden, leaves windows the person opened", () => {
+  const p = page();
+  p.video.paused = true;
+  p.ask(true); p.flush();
+  assert.equal(p.did("confirm").length, 0, "the person is looking at the page");
+  p.w.document.hidden = true; p.flush();
+  assert.equal(p.did("confirm").length, 0, "a window the person left open");
+  p.ask(false); p.flush();
+  p.ask(true); p.flush();
+  assert.equal(p.did("confirm").length, 1, "a question that came up while hidden");
+});
+
+test("previous: without a list, goes back only when a video came before", () => {
+  for (const [before, back] of [["https://www.youtube.com/watch?v=5qChxU4BHVE", 1], ["https://www.youtube.com/", 0], ["https://www.youtube.com/results?search_query=x", 0], [null, 0]]) {
+    const p = page({ before });
+    p.video.currentTime = 1;
+    p.run({ cmd: "prev" });
+    assert.deepEqual([p.did("back").length, p.did("seek").length], [back, 1 - back], String(before));
+  }
+});
+
+test("clicking a Short or the song already playing returns to the player too", () => {
+  const short = page({ url: "https://www.youtube.com/" });
+  short.fire("click", { isTrusted: true, type: "click" });
+  short.go("/shorts/5qChxU4BHVE");
+  short.fire("yt-navigate-finish");
+  assert.equal(picked(short), 1);
+  const same = page();
+  same.go("/");
+  same.fire("yt-navigate-finish");
+  same.fire("click", { isTrusted: true, type: "click" });
+  same.go("/watch?v=iHzGIVI81H4");
+  same.fire("yt-navigate-finish");
+  assert.equal(picked(same), 1);
+});
+
+test("a volume chosen without a video applies to the next one", () => {
+  const p = page({ url: "https://www.youtube.com/" });
+  p.unload();
+  p.run({ cmd: "volume", v: 15 });
+  assert.equal(p.loudness().volume, 15);
+});

@@ -1,0 +1,26 @@
+// Starts an invisible, muted copy of the real app (built with --features probe) and talks to it.
+import { spawn } from "node:child_process";
+export const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+export const song = (n) => n.track, playing = (n) => n.track?.playing && !n.track.ad && !n.track.stuck && n.track.t > 0.1;
+
+export function start(exe, data, more = {}) {
+  const p = spawn(exe, { env: { ...process.env, KARE_DATA: data, ...more }, stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
+  const app = { p, now: null, notes: [], t0: Date.now(), answers: [] };
+  let rest = "";
+  p.stdout.on("data", (d) => {
+    const lines = (rest + d).split(/\r?\n/);
+    rest = lines.pop();
+    for (const l of lines) try {
+      const m = JSON.parse(l);
+      if ("read" in m) { app.answers.push(m.read); continue; }
+      app.now = m;
+      if (m.note) app.notes.push(m.note);
+    } catch { console.log("  output:", l.slice(0, 200)); }
+  });
+  app.say = (m) => p.stdin.write((typeof m === "string" ? m : JSON.stringify(m)) + "\n");
+  app.until = async (test, ms) => { for (const t = Date.now(); Date.now() - t < ms; await pause(100)) if (app.now && test(app.now)) return true; return false; };
+  /** What a piece of script finds on the YouTube page. */
+  app.ask = async (code) => { const n = app.answers.length; app.say("read " + code); for (let i = 0; i < 50 && app.answers.length === n; i++) await pause(100); try { return JSON.parse(app.answers[n]); } catch { return app.answers[n]; } };
+  app.end = async () => { if (p.exitCode !== null) return p.exitCode === 0; app.say({ cmd: "quit" }); for (let i = 0; i < 40 && p.exitCode === null; i++) await pause(100); const ok = p.exitCode === 0; if (p.exitCode === null) p.kill(); return ok; };
+  return app;
+}
