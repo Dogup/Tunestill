@@ -1,10 +1,10 @@
-# Kare: design decisions
+# Tunestill: design decisions
 
-**Idea.** Kare is a deck of cards. On top lies one still from the song that plays, behind it the stills of the next two songs. A flat sheet covers the lower part of the still, and time runs along the edge of that sheet.
+**Idea.** Tunestill is a deck of cards. On top lies one still from the song that plays, behind it the stills of the next two songs. A flat sheet covers the lower part of the still, and time runs along the edge of that sheet.
 
 Direction: the full picture on top; modern, flat and minimal, with depth coming from the layers alone.
 
-*Kare* is Turkish for both "square" and "frame".
+The name joins *tune* and *still*: the tune goes on, the picture stands still. In 0.1.0 it was called Kare, which is Turkish for "square" and "frame".
 
 ## Layers, from back to front
 
@@ -35,7 +35,7 @@ In a long mix a chapter is a song: its name is the title and the name of the rec
 
 ## Taskbar
 
-The preview of the player has previous, play or pause, and next under it. Their icons follow the colour of the Windows taskbar, not the theme chosen in Kare. The widget has no taskbar button.
+The preview of the player has previous, play or pause, and next under it. Their icons follow the colour of the Windows taskbar, not the theme chosen in Tunestill. The widget has no taskbar button.
 
 ## Colour
 

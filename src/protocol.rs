@@ -206,7 +206,7 @@ pub enum PageCommand {
 
 /// The script that carries a command into the page.
 pub fn page_script(cmd: &PageCommand) -> String {
-    format!("window.__kare?.run({})", serde_json::to_string(cmd).unwrap_or_default())
+    format!("window.__tunestill?.run({})", serde_json::to_string(cmd).unwrap_or_default())
 }
 
 #[cfg(test)]
@@ -259,10 +259,10 @@ mod tests {
 
     #[test]
     fn commands_reach_the_page_as_safe_json() {
-        assert_eq!(page_script(&PageCommand::Resume), r#"window.__kare?.run({"cmd":"resume"})"#);
-        assert_eq!(page_script(&PageCommand::Seek { t: 12.5 }), r#"window.__kare?.run({"cmd":"seek","t":12.5})"#);
-        assert_eq!(page_script(&PageCommand::Hush { on: true, v: 40 }), r#"window.__kare?.run({"cmd":"hush","on":true,"v":40})"#);
-        assert_eq!(page_script(&PageCommand::Search { text: r#"a"});alert(1)//"#.into() }), r#"window.__kare?.run({"cmd":"search","text":"a\"});alert(1)//"})"#);
+        assert_eq!(page_script(&PageCommand::Resume), r#"window.__tunestill?.run({"cmd":"resume"})"#);
+        assert_eq!(page_script(&PageCommand::Seek { t: 12.5 }), r#"window.__tunestill?.run({"cmd":"seek","t":12.5})"#);
+        assert_eq!(page_script(&PageCommand::Hush { on: true, v: 40 }), r#"window.__tunestill?.run({"cmd":"hush","on":true,"v":40})"#);
+        assert_eq!(page_script(&PageCommand::Search { text: r#"a"});alert(1)//"#.into() }), r#"window.__tunestill?.run({"cmd":"search","text":"a\"});alert(1)//"})"#);
     }
 
     #[test]

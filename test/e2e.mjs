@@ -14,7 +14,7 @@ async function second() {
   check("started while hidden in the tray", await a.until((n) => playing(n) && n.on === false, 25000)); await pause(2500);
   a.say("tray"); a.say({ cmd: "player" }); await a.until((n) => n.mode === "player", 2000);
   a.say("minimise"); check("became a widget when minimised", await a.until((n) => n.mode === "widget", 3000));
-  a.say('js window.__kare.run({cmd:"fade",s:2})'); check("sleep faded out and stopped", await a.until((n) => song(n)?.playing === false, 5000)); await pause(700);
+  a.say('js window.__tunestill.run({cmd:"fade",s:2})'); check("sleep faded out and stopped", await a.until((n) => song(n)?.playing === false, 5000)); await pause(700);
   check("the faded volume came back", (await a.ask("document.querySelector('#movie_player').getVolume()")) === song(a.now)?.volume, `volume=${song(a.now)?.volume}`);
   const at = song(a.now)?.t; a.say("rest"); check("a long pause let the page go", await a.until((n) => n.page === false && song(n)?.id === first, 4000));
   a.say({ cmd: "toggle" }); check("came back from rest where it was", await a.until((n) => song(n)?.id === first && playing(n) && song(n).t >= at - 2 && n.on === false, 20000), `${at} -> ${song(a.now)?.t}`);
@@ -77,7 +77,7 @@ async function firstPart() {
   check("the music goes on while searching", song(a.now)?.playing && song(a.now).t > before, `${before} -> ${song(a.now)?.t}`);
   a.say({ cmd: "player" }); check("went back to the widget", await a.until((n) => n.mode === "widget" && n.on === false, 3000), `mode=${a.now.mode} on=${a.now.on}`);
   a.say({ cmd: "browse" }); await a.until((n) => n.mode === "browse", 2000);
-  a.say({ cmd: "link", text: `listen:\nhttps://youtu.be/${mix}` }); check("a link given while browsing went back to Kare", await a.until((n) => n.mode === "widget" && song(n)?.id === mix, 2000));
+  a.say({ cmd: "link", text: `listen:\nhttps://youtu.be/${mix}` }); check("a link given while browsing went back to Tunestill", await a.until((n) => n.mode === "widget" && song(n)?.id === mix, 2000));
   check("the link played and its chapters were found", await a.until((n) => song(n)?.id === mix && playing(n) && n.marks > 0 && n.on === false, 25000), `${a.now.marks} chapters`);
   a.say({ cmd: "next" }); check("next went to the next chapter of a long mix", await a.until((n) => song(n)?.id === mix && playing(n) && song(n).t >= 14.5, 8000), `t=${song(a.now)?.t}`);
   a.say({ cmd: "volume", v: 30 }); // and quit at once

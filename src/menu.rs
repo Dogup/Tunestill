@@ -1,5 +1,5 @@
 //! The right-click menu, built fresh each time so its ticks always match reality.
-use kare::{geometry::Mode, protocol::Track, settings::{Pin, Settings, Theme}};
+use tunestill::{geometry::Mode, protocol::Track, settings::{Pin, Settings, Theme}};
 use muda::{CheckMenuItem, ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
 
 pub struct Facts<'a> {
@@ -70,6 +70,6 @@ fn build(f: &Facts) -> muda::Result<Menu> {
     menu.append(&tick("autostart", "Start with Windows", true, f.autostart))?;
     menu.append(&item("extensions", "Open extensions folder", true))?;
     menu.append(&line())?;
-    menu.append(&item("quit", "Quit Kare", true))?;
+    menu.append(&item("quit", "Quit Tunestill", true))?;
     Ok(menu)
 }

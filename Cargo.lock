@@ -1140,8 +1140,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "kare"
-version = "0.1.0"
+name = "tunestill"
+version = "0.1.1"
 dependencies = [
  "arboard",
  "muda",

@@ -31,7 +31,7 @@ export async function open() {
     try { const b = fs.readFileSync(new URL(f, ui)); r.writeHead(200, { "content-type": `${type[path.extname(f)]}; charset=utf-8` }); r.end(b); } catch { r.writeHead(404); r.end(); }
   }).listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kare-chrome-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tunestill-chrome-"));
   const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${dir}`, "--remote-debugging-port=0", "about:blank"], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
   const address = await new Promise((r) => { let s = ""; chrome.stderr.on("data", (d) => { s += d; const m = s.match(/ws:\/\/(127\.0\.0\.1:\d+)/); if (m) r(m[1]); }); });
   const page = (await (await fetch(`http://${address}/json`)).json()).find((t) => t.type === "page");
@@ -54,7 +54,7 @@ export async function open() {
   const mouse = (type, x, y, more = {}) => call("Input.dispatchMouseEvent", { type, x, y, ...more });
   const app = {
     errors, call, js, mouse,
-    apply: (m) => js(`kare.apply(${JSON.stringify(m)})`),
+    apply: (m) => js(`tunestill.apply(${JSON.stringify(m)})`),
     /** A fresh page of the right size, showing this. */
     async show(message, scale = 2) {
       const [width, height] = size[message.settings.mode];

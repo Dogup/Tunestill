@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { start, pause, song } from "./app.mjs";
 
 const [, , exe, data] = process.argv;
-const a = start(exe, data, { KARE_ARGS: '--host-resolver-rules="MAP * ~NOTFOUND"' });
+const a = start(exe, data, { TUNESTILL_ARGS: '--host-resolver-rules="MAP * ~NOTFOUND"' });
 let bad = 0;
 const check = (name, ok, more = "") => { if (!ok) bad++; console.log(ok ? "PASS " : "FAIL ", name, more); };
 await a.until((n) => n.mode, 8000);

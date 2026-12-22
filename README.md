@@ -1,14 +1,14 @@
-# Kare
+# Tunestill
 
-Kare is a small Windows player for YouTube music. It plays the sound, never the video: you see one still from the middle of it. Minimise it and it becomes a widget on your desktop.
+Tunestill is a small Windows player for YouTube music. It plays the sound, never the video: you see one still from the middle of it. Minimise it and it becomes a widget on your desktop.
 
-[Download Kare for Windows](https://github.com/Dogup/Kare/releases/latest)
+[Download Tunestill for Windows](https://github.com/Dogup/Tunestill/releases/latest)
 
-![Kare playing a song, its open deck, and two desktop widgets](docs/kare.png)
+![Tunestill playing a song, its open deck, and two desktop widgets](docs/tunestill.png)
 
 *The songs and artwork in this picture are made up.*
 
-Extract the ZIP and run Kare.exe. Installation and administrator privileges are not required. The executable is unsigned and Windows may display a warning. Kare needs Windows 10 or 11 x64 with Microsoft Edge WebView2, which Windows 11 already has. It was tested on Windows 11 only.
+Extract the ZIP and run Tunestill.exe. Installation and administrator privileges are not required. The executable is unsigned and Windows may display a warning. Tunestill needs Windows 10 or 11 x64 with Microsoft Edge WebView2, which Windows 11 already has. It was tested on Windows 11 only.
 
 ## Why
 
@@ -16,15 +16,15 @@ Leaving a browser open all day just to hear music costs memory and processor tim
 
 | | Memory | Processor |
 | --- | --- | --- |
-| Kare, playing | 267 MB | 6% of one core |
-| Kare, after a long pause | 87 MB | under 1% |
-| The YouTube page open inside Kare | 435 MB | 15% of one core |
+| Tunestill, playing | 267 MB | 6% of one core |
+| Tunestill, after a long pause | 87 MB | under 1% |
+| The YouTube page open inside Tunestill | 435 MB | 15% of one core |
 
-Kare keeps the YouTube page visible to the browser engine until the first sound, then tells it that nobody is looking. From then on the engine stops decoding the video.
+Tunestill keeps the YouTube page visible to the browser engine until the first sound, then tells it that nobody is looking. From then on the engine stops decoding the video.
 
 ## Using it
 
-Press **Choose a song on YouTube** and click a video. The real YouTube page opens in the same window and Kare returns to the player. To use your own account, sign in on that page.
+Press **Choose a song on YouTube** and click a video. The real YouTube page opens in the same window and Tunestill returns to the player. To use your own account, sign in on that page.
 
 - Paste a YouTube link with Ctrl+V, or drop one on the window.
 - The card right behind the picture is the next song. Click it to play it.
@@ -35,27 +35,27 @@ Press **Choose a song on YouTube** and click a video. The real YouTube page open
 | --- | --- |
 | Minimise, or double-click the picture | Switch to the desktop widget |
 | Drag the picture | Move the window |
-| Point at Kare in the taskbar | Previous, play or pause, and next under the preview |
+| Point at Tunestill in the taskbar | Previous, play or pause, and next under the preview |
 | Mouse wheel | Volume |
 | Right-click | All options: repeat, shuffle, sleep timer, theme, widget position |
 | Space, ← →, ↑ ↓ | Play or pause, 10 seconds, volume |
 | N, P, M, R, L, D | Next, previous, mute, repeat, like, deck |
 
-Closing the window hides Kare in the tray and the music goes on. To quit, right-click and choose **Quit Kare**.
+Closing the window hides Tunestill in the tray and the music goes on. To quit, right-click and choose **Quit Tunestill**.
 
 ## Privacy
 
-Kare has no server of its own and collects nothing. Your YouTube session, settings and the last 20 songs stay in `%LOCALAPPDATA%\Kare`. To remove everything, turn off start with Windows if you used it, quit Kare and delete that folder.
+Tunestill has no server of its own and collects nothing. Your YouTube session, settings and the last 20 songs stay in `%LOCALAPPDATA%\Tunestill`. To remove everything, turn off start with Windows if you used it, quit Tunestill and delete that folder.
 
 ## Ad blocking and extensions
 
-The ZIP includes an unmodified copy of [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), a separate program under GPL-3.0. It does not update itself inside Kare. When ads come back, replace the contents of `%LOCALAPPDATA%\Kare\extensions\ubol` with the latest `chromium.zip` and restart Kare. Other unpacked Chromium extensions go into their own folder next to it.
+The ZIP includes an unmodified copy of [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), a separate program under GPL-3.0. It does not update itself inside Tunestill. When ads come back, replace the contents of `%LOCALAPPDATA%\Tunestill\extensions\ubol` with the latest `chromium.zip` and restart Tunestill. Other unpacked Chromium extensions go into their own folder next to it.
 
-Blocking ads is against the YouTube Terms of Service. To run Kare without it, delete the `extensions` folder from the extracted ZIP before the first start.
+Blocking ads is against the YouTube Terms of Service. To run Tunestill without it, delete the `extensions` folder from the extracted ZIP before the first start.
 
 ## Good to know
 
-Kare is an independent project and is not affiliated with YouTube or Google. It drives the normal YouTube page, so a change on YouTube's side can break it until Kare is updated.
+Tunestill is an independent project and is not affiliated with YouTube or Google. It drives the normal YouTube page, so a change on YouTube's side can break it until Tunestill is updated.
 
 ## Build
 
@@ -71,7 +71,7 @@ node test/page.mjs
 
 Two more scripts drive an invisible, muted copy built with `cargo build --features probe`:
 
-- `node test/offline.mjs <exe> <empty folder>` checks what Kare does without a connection.
+- `node test/offline.mjs <exe> <empty folder>` checks what Tunestill does without a connection.
 - `node test/e2e.mjs <exe> <empty folder>` uses the real YouTube. Run it again on the same folder with `second` and then `third` at the end for the other parts. Do not repeat it many times in a row: YouTube slows down anonymous sessions that start often.
 
 ## License

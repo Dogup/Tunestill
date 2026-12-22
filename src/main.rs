@@ -5,7 +5,7 @@ mod menu;
 mod os;
 mod taskbar;
 
-use kare::{
+use tunestill::{
     address::{self, Route},
     geometry::{self, Area, Mode, Point},
     protocol::{self, List, Mark, PageCommand, PageEvent, Track, UiCommand},
@@ -17,7 +17,7 @@ use kare::{
 };
 use muda::MenuEvent;
 use os::Front;
-use std::{borrow::Cow, path::PathBuf, time::{Duration, Instant}};
+use std::{borrow::Cow, path::{Path, PathBuf}, time::{Duration, Instant}};
 use tao::{
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
     event::{Event, StartCause, WindowEvent},
@@ -108,12 +108,13 @@ struct App {
 
 /// A test copy may add its own, to compare their cost.
 fn browser_args() -> String {
-    let more = if probing() { std::env::var("KARE_ARGS").unwrap_or_default() } else { String::new() };
+    let more = if probing() { std::env::var("TUNESTILL_ARGS").unwrap_or_default() } else { String::new() };
     format!("{BROWSER_ARGS} {more}")
 }
 
 fn data_folder() -> PathBuf {
-    std::env::var_os("KARE_DATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default()).join("Kare"))
+    // The program was called Kare until 0.1.1. The sign-in and the settings come along.
+    std::env::var_os("TUNESTILL_DATA").map(PathBuf::from).unwrap_or_else(|| store::take_over(Path::new(&std::env::var_os("LOCALAPPDATA").unwrap_or_default()), "Kare", "Tunestill"))
 }
 
 fn probing() -> bool {
@@ -134,7 +135,7 @@ impl App {
         let mode = if std::env::args().any(|a| a == "--widget") { Mode::Widget } else { settings.mode };
         let (w, h) = geometry::size(mode, settings.scale);
         let window = WindowBuilder::new()
-            .with_title("Kare")
+            .with_title("Tunestill")
             .with_window_icon(Icon::from_resource(1, None).ok())
             .with_inner_size(LogicalSize::new(w, h))
             .with_decorations(false)
@@ -157,8 +158,8 @@ impl App {
             .with_hotkeys_zoom(false)
             .with_browser_accelerator_keys(false)
             .with_focused(!probing())
-            .with_custom_protocol("kare".into(), |_, request| serve(request.uri().path()))
-            .with_navigation_handler(|to| to.starts_with("http://kare.localhost/") || to.starts_with("kare://"))
+            .with_custom_protocol("tunestill".into(), |_, request| serve(request.uri().path()))
+            .with_navigation_handler(|to| to.starts_with("http://tunestill.localhost/") || to.starts_with("tunestill://"))
             .with_new_window_req_handler(|_, _| NewWindowResponse::Deny)
             .with_ipc_handler(move |r| {
                 if let Some(cmd) = protocol::parse_ui(r.body()) {
@@ -166,13 +167,13 @@ impl App {
                 }
             })
             .with_bounds(Rect { position: LogicalPosition::new(0.0, 0.0).into(), size: LogicalSize::new(w, h).into() })
-            .with_url("kare://localhost/")
+            .with_url("tunestill://localhost/")
             .build_as_child(&window)?;
 
         let tray = tray_icon::Icon::from_rgba(include_bytes!("../assets/tray.rgba").to_vec(), 32, 32)
             .ok()
             .filter(|_| !probing())
-            .and_then(|icon| TrayIconBuilder::new().with_icon(icon).with_tooltip("Kare").build().ok());
+            .and_then(|icon| TrayIconBuilder::new().with_icon(icon).with_tooltip("Tunestill").build().ok());
 
         let p = proxy.clone();
         let taskbar = taskbar::Buttons::new(window.hwnd(), move |told| { let _ = p.send_event(Ev::Taskbar(told)); });
@@ -200,7 +201,7 @@ impl App {
     fn enter(&mut self, mode: Mode) {
         if self.mode != mode {
             // The old view fades out first, so it is never seen squeezed into the new size.
-            let _ = self.ui.evaluate_script("window.kare?.swap()");
+            let _ = self.ui.evaluate_script("window.tunestill?.swap()");
             std::thread::sleep(Duration::from_millis(35));
         }
         self.glide = None;
@@ -347,7 +348,7 @@ impl App {
             .with_browser_extensions_enabled(true)
             .with_devtools(false)
             .with_focused(false)
-            .with_initialization_script_for_main_only(format!("window.__kareStart={{volume:{},muted:{}}};\n{}", self.settings.volume, self.muted, include_str!("../ui/youtube.js")), true)
+            .with_initialization_script_for_main_only(format!("window.__tunestillStart={{volume:{},muted:{}}};\n{}", self.settings.volume, self.muted, include_str!("../ui/youtube.js")), true)
             .with_ipc_handler(move |r| {
                 if let Some(event) = protocol::parse_page(&r.uri().to_string(), r.body()) {
                     let _ = p1.send_event(Ev::Page(event));
@@ -370,7 +371,7 @@ impl App {
             .with_on_page_load_handler(move |event, _| if matches!(event, PageLoadEvent::Started) { let _ = p4.send_event(Ev::PageLoading); })
             .build_as_child(&self.window);
         let Ok(view) = built else { self.tell_ui(Some("YouTube could not be opened")); return };
-        if probing() && std::env::var_os("KARE_SOUND").is_none() { mute_output(&view); }
+        if probing() && std::env::var_os("TUNESTILL_SOUND").is_none() { mute_output(&view); }
         let p = self.proxy.clone();
         watch_failures(&view, move || {
             // Without a connection this fails within milliseconds; the pause lets the person see that it was tried.
@@ -715,7 +716,7 @@ impl App {
     }
 
     fn apply(&self, message: &serde_json::Value) {
-        let _ = self.ui.evaluate_script(&format!("window.kare?.apply({message})"));
+        let _ = self.ui.evaluate_script(&format!("window.tunestill?.apply({message})"));
     }
 
     /// What the big button means now: playing, or about to.
@@ -734,7 +735,7 @@ impl App {
         let title = self.track.as_ref().map_or("", |t| t.title.as_str());
         if self.told_title == title { return; }
         self.told_title = title.to_owned();
-        let name = if title.is_empty() { "Kare".to_owned() } else { format!("{} - Kare", kare::song::short(title, 100)) };
+        let name = if title.is_empty() { "Tunestill".to_owned() } else { format!("{} - Tunestill", tunestill::song::short(title, 100)) };
         self.window.set_title(&name);
         if let Some(tray) = &self.tray { let _ = tray.set_tooltip(Some(&name)); }
     }
@@ -863,7 +864,7 @@ impl App {
             "autostart" => {
                 let on = !os::starts_with_windows();
                 let done = os::start_with_windows(on);
-                self.tell_ui(Some(match (done, on) { (false, _) => "The setting could not be changed", (_, true) => "Kare now starts with Windows", _ => "Kare no longer starts by itself" }));
+                self.tell_ui(Some(match (done, on) { (false, _) => "The setting could not be changed", (_, true) => "Tunestill now starts with Windows", _ => "Tunestill no longer starts by itself" }));
             }
             "extensions" => os::open_folder(&self.data.join("extensions")),
             "quit" => return true,
@@ -1003,6 +1004,7 @@ fn main() {
     if !probing() {
         let p = proxy.clone();
         if !os::first_copy(move || { let _ = p.send_event(Ev::Knock); }) { return; }
+        os::renew_start_entry();
     }
     let p = proxy.clone();
     let p = std::sync::Mutex::new(p);
@@ -1025,7 +1027,7 @@ fn main() {
 
     let mut app = match App::new(&event_loop, proxy) {
         Ok(app) => app,
-        Err(e) => return os::fatal(&format!("Kare could not start.\n\n{e}\n\nIs Microsoft Edge WebView2 installed and up to date?")),
+        Err(e) => return os::fatal(&format!("Tunestill could not start.\n\n{e}\n\nIs Microsoft Edge WebView2 installed and up to date?")),
     };
     event_loop.run(move |event, _, flow| {
         let leave = match event {

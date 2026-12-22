@@ -4,7 +4,7 @@ export const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 export const song = (n) => n.track, playing = (n) => n.track?.playing && !n.track.ad && !n.track.stuck && n.track.t > 0.1;
 
 export function start(exe, data, more = {}) {
-  const p = spawn(exe, { env: { ...process.env, KARE_DATA: data, ...more }, stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
+  const p = spawn(exe, { env: { ...process.env, TUNESTILL_DATA: data, ...more }, stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
   const app = { p, now: null, notes: [], t0: Date.now(), answers: [] };
   let rest = "";
   p.stdout.on("data", (d) => {

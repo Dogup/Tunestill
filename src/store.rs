@@ -34,7 +34,7 @@ mod tests {
 
     #[test]
     fn old_names_are_taken_over_once_with_what_is_in_them() {
-        let data = std::env::temp_dir().join(format!("kare-store-{}", std::process::id()));
+        let data = std::env::temp_dir().join(format!("tunestill-store-{}", std::process::id()));
         fs::create_dir_all(data.join("tarayici")).unwrap();
         fs::write(data.join("tarayici/cookies"), "signed in").unwrap();
         assert_eq!(take_over(&data, "tarayici", "browser"), data.join("browser"));

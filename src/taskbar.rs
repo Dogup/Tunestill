@@ -94,7 +94,7 @@ pub fn press(window: isize, n: u32) {
     unsafe { SendMessageW(HWND(window as *mut _), WM_COMMAND, Some(WPARAM(((THBN_CLICKED << 16) | (FIRST + n)) as usize)), None) };
 }
 
-/// The taskbar follows the colour of Windows, not the one chosen in Kare.
+/// The taskbar follows the colour of Windows, not the one chosen in Tunestill.
 fn light_taskbar() -> bool {
     windows_registry::CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize").and_then(|k| k.get_u32("SystemUsesLightTheme")).is_ok_and(|v| v == 1)
 }

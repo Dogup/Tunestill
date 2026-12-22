@@ -209,7 +209,7 @@ function render() {
   root.dataset.state = !has ? "empty" : track.error ? "error" : settings.waking || (track.stuck && track.playing) ? "wait" : "ready";
   if (!has) {
     $("author").textContent = root.dataset.mode === "widget" ? "Choose on YouTube" : "Open YouTube or drop a link here";
-    $("bar-title").textContent = "Click a video to play it in Kare";
+    $("bar-title").textContent = "Click a video to play it in Tunestill";
     return;
   }
   showWords();
@@ -328,7 +328,7 @@ function openDeck(open) {
 
 let noteTimer = 0;
 const card = $("card");
-window.kare = {
+window.tunestill = {
   /** The window is about to change its size: the old view leaves before that. */
   swap() { card.classList.add("swap"); setTimeout(() => card.classList.remove("swap"), 400); },
   apply(m) {

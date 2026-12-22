@@ -1,6 +1,6 @@
 // Runs inside the real YouTube page. Reports what is playing and carries out player commands.
 (() => {
-  if (window.top !== window || location.origin !== "https://www.youtube.com" || window.__kare) return;
+  if (window.top !== window || location.origin !== "https://www.youtube.com" || window.__tunestill) return;
 
   const $ = (s) => document.querySelector(s);
   const player = () => { const p = $("#movie_player"); return p && typeof p.getPlayerState === "function" ? p : null; };
@@ -18,9 +18,9 @@
   // The smallest picture, so nothing large is fetched for a video nobody sees.
   prefer("yt-player-quality", { quality: 144, previousQuality: 144 });
   // Every page load would otherwise start at full volume.
-  if (window.__kareStart && !quiet(() => sessionStorage.getItem("kare-started"))) {
-    keepVolume(window.__kareStart.volume, !!window.__kareStart.muted);
-    quiet(() => sessionStorage.setItem("kare-started", "1"));
+  if (window.__tunestillStart && !quiet(() => sessionStorage.getItem("tunestill-started"))) {
+    keepVolume(window.__tunestillStart.volume, !!window.__tunestillStart.muted);
+    quiet(() => sessionStorage.setItem("tunestill-started", "1"));
   }
 
   const videoId = () => quiet(() => new URLSearchParams(location.search).get("v"), null);
@@ -276,7 +276,7 @@
   }
   document.addEventListener("playing", () => { mediaKeys(); setTimeout(mediaKeys, 1500); }, true);
 
-  Object.defineProperty(window, "__kare", {
+  Object.defineProperty(window, "__tunestill", {
     value: Object.freeze({
       run(m) {
         const p = player();

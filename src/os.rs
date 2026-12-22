@@ -133,17 +133,25 @@ fn start_line() -> Option<String> {
 
 /// False as well when the program was moved: Windows would look for it in the old place.
 pub fn starts_with_windows() -> bool {
-    windows_registry::CURRENT_USER.open(RUN).and_then(|k| k.get_string("Kare")).ok().is_some_and(|v| Some(v) == start_line())
+    windows_registry::CURRENT_USER.open(RUN).and_then(|k| k.get_string("Tunestill")).ok().is_some_and(|v| Some(v) == start_line())
 }
 
 pub fn start_with_windows(on: bool) -> bool {
     let Ok(key) = windows_registry::CURRENT_USER.create(RUN) else { return false };
     if !on {
-        return key.remove_value("Kare").is_ok();
+        return key.remove_value("Tunestill").is_ok();
     }
-    start_line().is_some_and(|line| key.set_string("Kare", line).is_ok())
+    start_line().is_some_and(|line| key.set_string("Tunestill", line).is_ok())
+}
+
+/// The start entry of the time when the program was called Kare would open the old program. It becomes an entry for this one.
+pub fn renew_start_entry() {
+    let Ok(key) = windows_registry::CURRENT_USER.create(RUN) else { return };
+    if key.get_string("Kare").is_ok_and(|line| line.ends_with(r#"\Kare.exe" --widget"#)) && start_with_windows(true) {
+        let _ = key.remove_value("Kare");
+    }
 }
 
 pub fn fatal(text: &str) {
-    unsafe { MessageBoxW(None, &HSTRING::from(text), PCWSTR(w!("Kare").0), MB_ICONERROR) };
+    unsafe { MessageBoxW(None, &HSTRING::from(text), PCWSTR(w!("Tunestill").0), MB_ICONERROR) };
 }

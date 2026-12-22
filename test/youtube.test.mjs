@@ -39,7 +39,7 @@ function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = fa
   const u = new URL(url);
   const w = {
     location: { origin: u.origin, href: url, pathname: u.pathname, search: u.search, replace: note("replace"), assign: note("assign") },
-    localStorage: shelf(), sessionStorage: tab, __kareStart: start,
+    localStorage: shelf(), sessionStorage: tab, __tunestillStart: start,
     ipc: { postMessage: (m) => sent.push(JSON.parse(m)) },
     history: { back: note("back") },
     navigation: { canGoBack: !!before, currentEntry: { index: 1 }, entries: () => [{ url: before }, { url }] },
@@ -65,7 +65,7 @@ function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = fa
     did: (name) => calls.filter((c) => c[0] === name),
     flush: () => { for (const t of timers.splice(0)) t.f(); },
     pass: (ms) => { now += ms; for (const t of timers.filter((t) => t.at <= now)) { timers.splice(timers.indexOf(t), 1); t.f(); } },
-    run: (m) => w.__kare.run(m),
+    run: (m) => w.__tunestill.run(m),
     fire: (name, e = {}) => (listeners[name] ?? []).forEach((f) => f(e)),
     go: (path) => { const x = new URL(path, url); w.location.pathname = x.pathname; w.location.search = x.search; },
   };
@@ -73,8 +73,8 @@ function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = fa
 const picked = (p) => p.sent.filter((m) => m.type === "picked").length;
 
 test("stays out of frames and the Google sign-in page", () => {
-  assert.equal(page({ framed: true }).w.__kare, undefined);
-  assert.equal(page({ url: "https://accounts.google.com/signin" }).w.__kare, undefined);
+  assert.equal(page({ framed: true }).w.__tunestill, undefined);
+  assert.equal(page({ url: "https://accounts.google.com/signin" }).w.__tunestill, undefined);
 });
 
 test("reports the song and what is next", () => {

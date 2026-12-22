@@ -1,10 +1,10 @@
 [package]
-name = "kare"
-version = "0.1.0"
+name = "tunestill"
+version = "0.1.1"
 edition = "2024"
 description = "A small Windows player for YouTube music that never plays the picture"
 license = "MIT"
-repository = "https://github.com/Dogup/Kare"
+repository = "https://github.com/Dogup/Tunestill"
 publish = false
 
 [lib]
