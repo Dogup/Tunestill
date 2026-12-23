@@ -2,9 +2,9 @@
 use std::sync::OnceLock;
 use windows::{
     Win32::{
-        Foundation::{ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, POINT, RECT},
+        Foundation::{CloseHandle, ERROR_ALREADY_EXISTS, GetLastError, HANDLE, HWND, POINT, RECT},
         Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
-        System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject},
+        System::Threading::{CreateEventW, INFINITE, OpenEventW, SYNCHRONIZATION_SYNCHRONIZE, SetEvent, WaitForSingleObject},
         UI::{
             Accessibility::{HWINEVENTHOOK, SetWinEventHook},
             Input::KeyboardAndMouse::GetDoubleClickTime,
@@ -15,8 +15,13 @@ use windows::{
     core::{BOOL, HSTRING, PCWSTR, w},
 };
 
-/// Second copies knock on the first one and leave.
-pub fn first_copy(on_knock: impl Fn() + Send + 'static) -> bool {
+/// Second copies knock on the first one and leave. `patient`: the first one is just about to close, so wait for that.
+pub fn first_copy(patient: bool, on_knock: impl Fn() + Send + 'static) -> bool {
+    for _ in 0..if patient { 100 } else { 0 } {
+        let Ok(event) = (unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Local\\Kare.goster")) }) else { break };
+        let _ = unsafe { CloseHandle(event) };
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
     unsafe {
         // Keeps the name it had in the first builds, so a new copy never runs beside an old one on the same data.
         let Ok(event) = CreateEventW(None, false, false, w!("Local\\Kare.goster")) else { return true };

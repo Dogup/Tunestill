@@ -73,11 +73,26 @@
   const likeButton = () => $("ytd-watch-metadata like-button-view-model button");
   const shuffleButton = () => [...document.querySelectorAll("ytd-playlist-panel-renderer #playlist-action-menu button")].at(-1);
 
+  // A video that cannot be played has no id in the player, only in the address. The player may still
+  // speak of the video before, so this has to stand for a moment.
+  let refused = { id: null, since: 0 };
+  function refusal(p) {
+    const id = videoId(), why = quiet(() => p.getPlayerResponse().playabilityStatus, null);
+    if (!id || !why?.status || why.status === "OK") { refused = { id: null, since: 0 }; return null; }
+    if (refused.id !== id) { refused = { id, since: Date.now() }; setTimeout(report, 1200); }
+    if (Date.now() - refused.since < 1000) return null;
+    clearTimeout(going);
+    // Asking for a sign-in is about the person, not about this video: the next one would ask as well.
+    const gone = ["ERROR", "UNPLAYABLE", "LIVE_STREAM_OFFLINE"].includes(why.status);
+    return { type: "state", id, volume: quiet(() => p.getVolume(), 100), muted: quiet(() => p.isMuted(), false), next: upcoming(p), playing: false, error: true, gone, reason: String(why.reason ?? "").trim() };
+  }
+
   function read() {
     const p = player(), v = p?.querySelector("video");
     if (!p || !v) return null;
     const data = quiet(() => p.getVideoData(), {});
-    if (!data.video_id) return null;
+    if (!data.video_id) return refusal(p);
+    refused.id = null;
     const ids = quiet(() => p.getPlaylist(), null);
     const like = likeButton();
     const ad = p.classList.contains("ad-showing");
@@ -106,6 +121,7 @@
         count: ids.length,
       } : null,
       next: upcoming(p),
+      stop: stopped && v.paused,
       hand: byHand() || Date.now() - keyed < 8000,
       error: !!reason,
       reason: (reason?.innerText ?? "").split("\n")[0].trim(),
@@ -140,15 +156,17 @@
   look();
 
   // Fallback for ads the blocker lets through: silent and over in a moment.
-  let muted = false;
+  let muted = false; // by us
+  let hushed = false; // by the person, also during the ad
   function passAd() {
     const p = player(), v = p?.querySelector("video");
     if (!v) return;
     if (p.classList.contains("ad-showing")) {
-      if (!v.muted) { v.muted = true; muted = true; }
+      if (!muted) { hushed = v.muted; muted = true; }
+      v.muted = true;
       $(".ytp-skip-ad-button, .ytp-ad-skip-button-modern")?.click();
       if (Number.isFinite(v.duration) && v.duration > 1 && v.currentTime < v.duration - 0.3) v.currentTime = v.duration - 0.1;
-    } else if (muted) { v.muted = false; muted = false; }
+    } else if (muted) { v.muted = hushed; muted = false; }
   }
 
   let theirs = false; // a dialog the person opened, even if they left it open
@@ -204,10 +222,10 @@
     fading = null;
   }
   function fade(p, s) {
-    const from = p.getVolume(), steps = s * 5;
+    const steps = s * 5;
     let step = 0;
-    fading = { from, timer: setInterval(() => {
-      if (++step < steps) { p.setVolume(Math.round(from * (1 - step / steps))); return; }
+    fading = { from: p.getVolume(), timer: setInterval(() => {
+      if (++step < steps) { p.setVolume(Math.round(fading.from * (1 - step / steps))); return; }
       p.pauseVideo();
       endFade(p);
       report();
@@ -231,14 +249,32 @@
     }), 400);
   }
 
+  // Where a song goes on once it has started over. A jump before there is sound is forgotten by YouTube or gets stuck.
+  let back = null;
+  document.addEventListener("timeupdate", () => {
+    const p = player();
+    if (back === null || !p || !(p.querySelector("video")?.currentTime > 0.5)) return;
+    const t = back;
+    back = null;
+    if (p.getCurrentTime() < t) p.seekTo(t, true);
+  }, true);
+
+  // YouTube asks again only every half minute or so.
+  addEventListener("online", () => setTimeout(() => {
+    const p = player(), v = p?.querySelector("video");
+    if (v && !v.paused && !v.ended && v.readyState < 3) p.seekTo(p.getCurrentTime(), true);
+  }, 800));
+
+  // What may happen while the sound goes down without calling off the sleep.
+  const calm = ["volume", "hush", "loop", "like", "shuffle"];
   let going = 0; // only the last choice may still load the page
   const run = {
     resume(p) { p.playVideo(); },
     pause(p) { p.pauseVideo(); },
-    seek(p, m) { p.seekTo(m.t, true); },
+    seek(p, m) { back = null; p.seekTo(m.t, true); },
     skip(p, m) { p.seekTo(Math.max(0, p.getCurrentTime() + m.by), true); },
-    volume(p, m) { if (p.isMuted()) p.unMute(); p.setVolume(m.v); keepVolume(m.v, false); },
-    hush(p, m) { if (m.on) p.mute(); else p.unMute(); keepVolume(m.v, m.on); },
+    volume(p, m) { hushed = false; if (p.isMuted()) p.unMute(); if (fading) fading.from = m.v; else p.setVolume(m.v); keepVolume(m.v, false); },
+    hush(p, m) { hushed = m.on; if (m.on) p.mute(); else p.unMute(); keepVolume(m.v, m.on); },
     loop(p, m) { p.querySelector("video").loop = m.on; },
     next(p) {
       const t = p.getCurrentTime(), mark = marksNow().find((m) => m.t > t + 1);
@@ -248,10 +284,18 @@
       const watchEndpoint = { videoId: m.id };
       if (m.list) watchEndpoint.playlistId = m.list;
       if (m.t > 0) watchEndpoint.startTimeSeconds = Math.floor(m.t);
+      back = null;
       const url = m.url.replace(location.origin, "");
       quiet(() => $("ytd-app").fire("yt-navigate", { endpoint: { commandMetadata: { webCommandMetadata: { url, webPageType: "WEB_PAGE_TYPE_WATCH", rootVe: 3832 } }, watchEndpoint } }));
       clearTimeout(going);
       going = setTimeout(() => { if (videoId() !== m.id || quiet(() => player().getVideoData().video_id) !== m.id) location.assign(m.url); }, 4000);
+    },
+    /** The same song from the same second inside the player, for a page the person is looking around on. */
+    reload(p, m) {
+      // Stopping gives up the broken stream and keeps the list. (Loading the video by its id never gets going here.)
+      back = m.t;
+      p.stopVideo();
+      p.playVideo();
     },
     onward(p) {
       const list = quiet(() => p.getPlaylist(), null), button = $(".ytp-next-button");
@@ -284,7 +328,12 @@
   };
 
   // Keyboard media keys. YouTube offers next and previous only inside a list, and sets its own at each start.
+  let stopped = false; // with a key of the keyboard or the headphones
+  document.addEventListener("playing", () => { stopped = false; }, true);
   function mediaKeys() {
+    const key = (name, f) => quiet(() => navigator.mediaSession.setActionHandler(name, () => { const p = player(); if (p) { endFade(p); f(p); report(); } }));
+    key("pause", (p) => { stopped = true; p.pauseVideo(); });
+    key("play", (p) => { stopped = false; p.playVideo(); });
     for (const [key, name] of [["nexttrack", "next"], ["previoustrack", "prev"]]) {
       quiet(() => navigator.mediaSession.setActionHandler(key, () => { const p = player(); if (p) { keyed = Date.now(); endFade(p); run[name](p); } }));
     }
@@ -297,7 +346,7 @@
         const p = player();
         if (!p && (m.cmd === "volume" || m.cmd === "hush")) keepVolume(m.v, !!m.on);
         if (!p && m.cmd === "search") search(m.text);
-        if (p && Object.hasOwn(run, m.cmd)) { endFade(p); run[m.cmd](p, m); report(); }
+        if (p && Object.hasOwn(run, m.cmd)) { if (!calm.includes(m.cmd)) endFade(p); run[m.cmd](p, m); report(); }
       },
     }),
   });

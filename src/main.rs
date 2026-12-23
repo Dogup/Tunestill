@@ -31,8 +31,20 @@ use tao::{
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use wry::{MemoryUsageLevel, NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows, http::Response};
 
+/// What a program that starts itself again tells the new one.
+const AGAIN: &str = "--again";
+const RESUME: &str = "--resume";
+const HIDDEN: &str = "--hidden";
 const BAR: f64 = 44.0;
 const HOME: &str = "https://www.youtube.com/";
+/// How often and how long a lost connection is looked for: every 15 seconds for an hour.
+const RETRY: Duration = Duration::from_secs(15);
+const RETRIES: u8 = 240;
+/// More dead songs in a row than this are no accident.
+const SKIPS: u8 = 5;
+/// The page reports at least every ten seconds. Longer than this the time is not carried on by guessing:
+/// the computer may have slept.
+const GUESS: f64 = 20.0;
 const GLIDE: Duration = Duration::from_millis(150);
 /// How long the picture takes to slide behind the panel; the same as in style.css.
 const FOLD: Duration = Duration::from_millis(280);
@@ -47,6 +59,12 @@ enum Ev {
     PageLoading,
     /// The page could not be fetched at all.
     Unreachable,
+    /// The process that draws the YouTube page has died.
+    PageDied,
+    /// The same for our own interface.
+    UiDied,
+    /// The whole browser engine is gone, and with it both views.
+    EngineDied,
     OpenHere(String),
     OpenOutside(String),
     Extensions(extensions::Outcome),
@@ -97,12 +115,33 @@ struct App {
     told_minutes: Option<u64>,
     told_title: String,
     rescue: Rescue,
+    /// The connection was lost in the middle of the music: when to look for it again, and how often that was done.
+    retry_at: Option<Instant>,
+    retries: u8,
+    /// The song is being opened by the app itself, not because the person asked.
+    by_itself: bool,
+    /// The song the person chose by name. If it cannot be played they are told, instead of hearing another one.
+    asked_for: Option<String>,
+    /// What YouTube last offered after a song that played. A video that cannot be played brings nothing of its own.
+    spare: Vec<Song>,
+    /// Where a song that is being opened again has to go on. YouTube starts at 0 when the engine reloads a page by itself.
+    resume_at: Option<(String, f64)>,
+    /// The player was started over on a page the person is looking around on, and has not come back to this second yet.
+    mending: Option<f64>,
+    /// Songs in a row that could not be played.
+    skipped: u8,
+    /// Until then the sound is going down for the night.
+    dozing_until: Option<Instant>,
     /// When the person last asked for another song.
     chose_at: Option<Instant>,
     /// Until then, anything that starts by itself is stopped again.
     quiet_until: Option<Instant>,
     tray_at: Option<Instant>,
     saved_at: Instant,
+    /// When this program started.
+    born: Instant,
+    /// The next copy has been started; this one only has to go.
+    leaving_for_good: bool,
     dirty: bool,
     raised: bool,
     /// The widget is on its way to a tidy place near the edge.
@@ -202,11 +241,14 @@ impl App {
         let mut app = Self {
             window, ui, youtube: None, waiting: None, leave_at: None, proxy, data, mode, small: mode, stage: Stage::new(mode, false), page_on: None,
             track, heard_at: Instant::now(), leaving: Vec::new(), repeat: None, muted: false, loud_at: None, marks: Default::default(), history,
-            sleep: Sleep::Off, told_minutes: None, told_title: String::new(), rescue: Rescue::default(), chose_at: None, quiet_until: None, tray_at: None,
-            saved_at: Instant::now(), dirty: false, raised: false, glide: None, glass: None, cut: Cut::default(), off: Point { x: 0, y: 0 }, deck: false, cards: 0, broken_at: None, shape_at: None, settings, tray, taskbar,
+            sleep: Sleep::Off, told_minutes: None, told_title: String::new(), rescue: Rescue::default(), retry_at: None, retries: 0, by_itself: false, asked_for: None, spare: Vec::new(), resume_at: None, mending: None, skipped: 0, dozing_until: None, chose_at: None, quiet_until: None, tray_at: None,
+            saved_at: Instant::now(), born: Instant::now(), leaving_for_good: false, dirty: false, raised: false, glide: None, glass: None, cut: Cut::default(), off: Point { x: 0, y: 0 }, deck: false, cards: 0, broken_at: None, shape_at: None, settings, tray, taskbar,
         };
+        let p = app.proxy.clone();
+        watch_deaths(&app.ui, move |whole| { let _ = p.send_event(if whole { Ev::EngineDied } else { Ev::UiDied }); });
         app.enter(mode);
-        app.window.set_visible(true);
+        if std::env::args().any(|a| a == HIDDEN) { let _ = app.ui.set_visible(false); } else { app.window.set_visible(true); }
+        if std::env::args().any(|a| a == RESUME) && app.track.is_some() { app.toggle(); }
         Ok(app)
     }
 
@@ -532,6 +574,8 @@ impl App {
         });
         let p = self.proxy.clone();
         let started = extensions::sync(&view.webview(), self.data.join("extensions"), self.data.join("extensions.json"), move |o| { let _ = p.send_event(Ev::Extensions(o)); });
+        let p = self.proxy.clone();
+        watch_deaths(&view, move |whole| { let _ = p.send_event(if whole { Ev::EngineDied } else { Ev::PageDied }); });
         self.youtube = Some(view);
         self.waiting = Some(address);
         self.page_on = None;
@@ -563,7 +607,7 @@ impl App {
     /// Where the song is now. The page reports only every few seconds.
     fn now_at(&self) -> f64 {
         let Some(t) = &self.track else { return 0.0 };
-        let at = if t.playing && !t.ad && !t.stuck { t.t + self.heard_at.elapsed().as_secs_f64() } else { t.t };
+        let at = if t.playing && !t.ad && !t.stuck { t.t + self.heard_at.elapsed().as_secs_f64().min(GUESS) } else { t.t };
         if t.d > 0.0 { at.min(t.d) } else { at }
     }
 
@@ -583,7 +627,7 @@ impl App {
 
     fn toggle(&mut self) {
         let Some(track) = &self.track else { return self.browse() };
-        if track.error { self.rescue.asked(); return self.again(); }
+        if track.error { self.rescue.asked(); self.asked_for = Some(track.id.clone()); return self.again(false); }
         if self.no_song_open() {
             // On the home page, or with no page at all, the shown song has to be opened first.
             let address = self.shown_address().unwrap_or_default();
@@ -605,6 +649,7 @@ impl App {
     }
 
     fn seek(&mut self, to: f64) {
+        self.resume_at = None;
         if let Some(t) = self.hold() { t.t = if t.d > 0.0 { to.clamp(0.0, t.d) } else { to.max(0.0) }; }
         self.tell_ui(None);
     }
@@ -641,6 +686,7 @@ impl App {
     /// Plays a song whose id is known: a card of the deck, or a link.
     fn play(&mut self, mut song: Song, from: f64) {
         (self.chose_at, self.quiet_until) = (Some(Instant::now()), None);
+        self.stay_awake();
         self.sleep.follow(&song.id);
         if let Some(t) = self.track.as_ref().filter(|t| t.id == song.id && !t.error) {
             let playing = t.playing || self.stage.waking();
@@ -692,6 +738,7 @@ impl App {
     fn picked(&mut self, pick: address::Pick) {
         match pick {
             address::Pick::Video { id, list, seconds } => {
+                self.asked_for = Some(id.clone());
                 self.play(Song { id, list, ..Song::default() }, seconds);
                 if self.mode == Mode::Browse { self.enter(self.small); }
             }
@@ -722,20 +769,30 @@ impl App {
 
     /// `picked`: the person opened this video on the YouTube page. `None`: they only came back.
     fn leave_browse(&mut self, picked: Option<String>) {
+        let by_themselves = picked.is_none();
         if let Some(id) = picked {
             (self.chose_at, self.quiet_until) = (Some(Instant::now()), None);
+            self.asked_for = Some(id.clone());
             self.sleep.follow(&id);
             self.stage.picked();
             if self.track.as_ref().is_none_or(|t| t.id != id) { self.show_ahead(&Song { id, ..Song::default() }, 0.0, false); }
         } else if !self.track.as_ref().is_some_and(|t| t.playing) {
             self.stage.nothing_to_play();
         }
+        let mending = self.mending.take().filter(|_| by_themselves && self.active());
         self.enter(self.small);
+        if let Some(at) = mending {
+            if let Some(t) = self.hold() { t.t = at; }
+            self.again(true);
+        }
     }
 
     /// Opens the shown song afresh, from where it stopped.
-    fn again(&mut self) {
+    fn again(&mut self, by_itself: bool) {
         let Some(address) = self.shown_address() else { return };
+        self.by_itself = by_itself;
+        self.resume_at = self.track.as_ref().map(|t| (t.id.clone(), self.now_at()));
+        self.retry_at = None;
         if let Some(t) = &mut self.track { t.error = false; }
         self.rescue.opened(Instant::now());
         self.stage.picked();
@@ -746,17 +803,108 @@ impl App {
 
     /// YouTube gave up on the song. It is opened again as long as that brings more music; after that the person decides.
     fn failed(&mut self, mut new: Track) {
+        if new.gone { return self.skip(new); }
         if self.rescue.from_old_page(Instant::now()) { return; }
+        // It broke off while the sound was going down for the night, so the night has begun.
+        if self.dozing_until.take().is_some_and(|t| t > Instant::now()) { return self.rest(); }
         // While paused it is nobody's concern: the broken page goes, and play opens the song again where it was.
-        if self.mode != Mode::Browse && self.stage.stopped_by_person(Instant::now()) { return self.rest(); }
+        let stopped = self.stage.stopped_by_person(Instant::now());
+        if self.mode != Mode::Browse && stopped { return self.rest(); }
         if let Some(l) = self.settings.last.as_ref().filter(|l| l.id == new.id) { (new.t, new.d) = (l.t, l.d); }
-        let again = self.mode != Mode::Browse && self.rescue.broke(&new.id);
+        let again = !stopped && self.rescue.broke(&new.id);
         self.track = Some(new);
         self.note_break(if again { "YouTube broke it off, opened again" } else { "YouTube broke it off, left alone" });
-        if again { return self.again(); }
+        if again && self.mode == Mode::Browse {
+            // The person is looking around on this page, so only the player in it starts over.
+            self.rescue.opened(Instant::now());
+            let at = self.now_at();
+            if let Some(t) = &mut self.track { (t.error, t.playing, t.stuck) = (false, true, true); }
+            self.mending = Some(at);
+            self.page(&PageCommand::Reload { t: at });
+            return self.tell_ui(None);
+        }
+        if again { return self.again(true); }
         self.stage.nothing_to_play();
         self.light();
         self.tell_ui(None);
+    }
+
+    /// This video will never play. The music goes on with the next one, unless the person asked for exactly this one.
+    fn skip(&mut self, mut new: Track) {
+        let old = self.track.take().unwrap_or_default();
+        if old.id == new.id {
+            if new.title.is_empty() { (new.title, new.author) = (old.title, old.author); }
+            if new.next.is_empty() { new.next = old.next; }
+            new.list = old.list;
+        }
+        if new.next.is_empty() { new.next = self.spare.iter().filter(|s| s.id != new.id).cloned().collect(); }
+        let told = old.id == new.id && old.error && !self.stage.waking();
+        let next = new.next.first().cloned();
+        (new.volume, new.muted) = (self.settings.volume, self.muted);
+        let stay = self.mode == Mode::Browse || self.stage.stopped_by_person(Instant::now()) || self.asked_for.as_ref() == Some(&new.id) || self.skipped >= SKIPS;
+        self.track = Some(new);
+        self.stage.page_loading(); // nothing sounds on this page, and the next song needs a fresh one
+        if told { return; }
+        self.note_break("this video cannot be played");
+        match next {
+            Some(song) if !stay => {
+                self.skipped += 1;
+                self.play(song, 0.0);
+                self.tell_ui(Some("A video that cannot be played was skipped"));
+            }
+            _ => { self.stage.nothing_to_play(); self.light(); self.tell_ui(None); }
+        }
+    }
+
+    /// The page died, and the music with it. It is built anew, from the second where it stopped.
+    fn page_died(&mut self) {
+        if self.youtube.is_none() { return; }
+        let going = self.active() && !self.stage.stopped_by_person(Instant::now());
+        let id = self.track.as_ref().map(|t| t.id.clone()).unwrap_or_default();
+        self.hold();
+        self.save(true);
+        (self.youtube, self.page_on, self.waiting, self.leave_at) = (None, None, None, None);
+        self.stage.page_loading();
+        if !going {
+            self.rest();
+            if self.mode == Mode::Browse { self.open(HOME.into()); }
+            return;
+        }
+        let again = self.rescue.broke(&id);
+        self.note_break(if again { "the page crashed, opened again" } else { "the page crashed, left alone" });
+        if again { return self.again(true); }
+        self.stage.nothing_to_play();
+        if let Some(t) = &mut self.track { (t.error, t.playing, t.stuck, t.reason) = (true, false, false, "The YouTube page keeps crashing".into()); }
+        self.tell_ui(None);
+    }
+
+    /// Without the engine neither view can be saved, so the program starts over and goes on where it was.
+    /// Returns whether to leave.
+    fn engine_died(&mut self) -> bool {
+        if self.leaving_for_good { return true; }
+        self.leaving_for_good = true;
+        let going = self.active() && !self.stage.stopped_by_person(Instant::now());
+        self.hold();
+        if self.track.is_some() { self.note_break("the browser engine crashed, started again"); }
+        self.save(true);
+        // Again so soon means that starting over does not help.
+        if std::env::args().any(|a| a == AGAIN) && self.born.elapsed() < Duration::from_secs(60) {
+            if !probing() { os::fatal("The browser engine of Windows (WebView2) keeps crashing, so Tunestill has to close.\n\nRestarting Windows or updating Microsoft Edge may help."); }
+            return true;
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            let mut next = std::process::Command::new(exe);
+            next.arg(AGAIN);
+            if going { next.arg(RESUME); }
+            if !self.window.is_visible() { next.arg(HIDDEN); }
+            let _ = next.spawn();
+        }
+        true
+    }
+
+    /// The person wants to hear something, so neither the night nor a lost connection has a say any more.
+    fn stay_awake(&mut self) {
+        (self.dozing_until, self.retry_at, self.retries, self.by_itself, self.resume_at, self.mending) = (None, None, 0, false, None, None);
     }
 
     /// Writes down why the music stopped by itself and how long that took. Only on this computer, to find the cause.
@@ -768,10 +916,16 @@ impl App {
         store::note(&self.data.join("breaks.txt"), &format!("{time}\t{song}\t{what}\t{since:.1} s"));
     }
 
-    /// The page itself never came. Trying again by itself would only hide that from the person.
+    /// The page itself never came. When the person asked for it they are told, and trying again would only hide that.
+    /// When the connection was lost in the middle of the music, the app looks for it again now and then.
     fn unreachable(&mut self, reason: &str) {
         if self.mode == Mode::Browse || !self.stage.waking() { return; }
         if let Some(t) = self.hold() { (t.error, t.playing, t.stuck, t.reason) = (true, false, false, reason.into()); }
+        if self.by_itself && self.retries < RETRIES {
+            self.retries += 1;
+            self.retry_at = Some(Instant::now() + RETRY);
+            if let Some(t) = &mut self.track { t.reason = "The connection was lost. Trying again soon".into(); }
+        }
         self.stage.nothing_to_play();
         self.light();
         self.tell_ui(None);
@@ -783,6 +937,21 @@ impl App {
         self.leaving.clear();
         if new.hand { (self.chose_at, self.quiet_until) = (Some(Instant::now()), None); self.stage.go(); }
         if new.error { return self.failed(new); }
+        if new.stop && !new.playing && !self.stage.waking() && !self.stage.halted() { self.stage.halt(Instant::now()); }
+        // The sound has gone down and stopped: from now on this silence is wanted.
+        if !new.playing && self.dozing_until.take_if(|_| !self.stage.waking()).is_some() { self.stage.halt(Instant::now()); }
+        if new.playing && !new.ad && !new.stuck && new.t > 0.0 { 
+            if self.mending.is_some_and(|at| new.t + 1.0 >= at) { self.mending = None; }
+            if let Some((id, at)) = self.resume_at.take() && id == new.id && new.t + 5.0 < at {
+                self.page(&PageCommand::Seek { t: at });
+                new.t = at;
+            }
+            (self.skipped, self.retries, self.retry_at, self.by_itself) = (0, 0, None, false);
+            if !new.next.is_empty() { self.spare = new.next.clone(); }
+        }
+        // A page that is still opening stands at 0. Where the song was must not be forgotten over that.
+        if self.stage.waking() && !new.ad && (!new.playing || new.stuck) && new.t < 1.0 && let Some(t) = self.track.as_ref().filter(|t| t.id == new.id) { new.t = t.t; }
+
         // What was turned down or muted while the page was still on its way has not reached it yet.
         if !self.stage.started() && !new.ad && self.mode != Mode::Browse && (new.volume, new.muted) != (self.settings.volume, self.muted) {
             self.page(&if self.muted { PageCommand::Hush { on: true, v: self.settings.volume } } else { PageCommand::Volume { v: self.settings.volume } });
@@ -851,8 +1020,10 @@ impl App {
     /// `gently`: the song is still going, so the sound goes down before it stops.
     fn fall_asleep(&mut self, gently: bool) {
         self.sleep = Sleep::Off;
+        self.retry_at = None;
         if gently && self.track.as_ref().is_some_and(|t| t.playing) {
             self.page(&PageCommand::Fade { s: 8 });
+            self.dozing_until = Some(Instant::now() + Duration::from_secs(12));
         } else {
             self.quiet_until = Some(Instant::now() + Duration::from_secs(6));
             self.stage.halt(Instant::now());
@@ -935,8 +1106,8 @@ impl App {
 
     fn command(&mut self, cmd: UiCommand) -> bool {
         match cmd {
-            UiCommand::Toggle => self.quiet_until = None,
-            UiCommand::Next | UiCommand::Prev => { (self.chose_at, self.quiet_until) = (Some(Instant::now()), None); self.stage.go(); }
+            UiCommand::Toggle => { self.quiet_until = None; self.stay_awake(); }
+            UiCommand::Next | UiCommand::Prev => { (self.chose_at, self.quiet_until) = (Some(Instant::now()), None); self.stay_awake(); self.stage.go(); }
             _ => {}
         }
         match cmd {
@@ -985,7 +1156,7 @@ impl App {
             UiCommand::Turn => self.turn(match self.settings.place { Place::Up => Place::Right, Place::Right => Place::Left, Place::Left => Place::Up }),
             UiCommand::Deck { open } => self.open_deck(open),
             UiCommand::Like => self.page(&PageCommand::Like),
-            UiCommand::Song(song) => self.play(song, 0.0),
+            UiCommand::Song(song) => { self.asked_for = Some(song.id.clone()); self.play(song, 0.0); }
             UiCommand::Link { text } => match address::pick(&text) {
                 Some(pick) => self.picked(pick),
                 None => self.tell_ui(Some("That is not a YouTube link")),
@@ -1089,6 +1260,10 @@ impl App {
             self.leave_at = None;
             if let (Some(view), Some(to)) = (&self.youtube, self.waiting.take()) { let _ = view.load_url(&to); }
         }
+        if due(self.retry_at) {
+            self.retry_at = None;
+            if self.mode != Mode::Browse && self.track.as_ref().is_some_and(|t| t.error) { self.again(true); }
+        }
         if due(self.shape_at) { self.shape(); }
         if due(self.sleep.alarm()) { self.fall_asleep(true); }
         if self.sleep.minutes(now) != self.told_minutes { self.tell_ui(None); }
@@ -1097,7 +1272,7 @@ impl App {
         let mut rest = self.stage.rest_at().filter(|_| self.youtube.is_some() && self.waiting.is_none());
         if due(rest) { self.rest(); rest = None; }
         let minute = self.sleep.alarm().map(|at| at.min(now + Duration::from_secs(20)));
-        [self.leave_at, self.shape_at, minute, self.stage.give_up_at(), rest, self.slide()].into_iter().flatten().min()
+        [self.leave_at, self.retry_at, self.shape_at, minute, self.stage.give_up_at(), rest, self.slide()].into_iter().flatten().min()
     }
 
     fn handle(&mut self, ev: Ev) -> bool {
@@ -1108,14 +1283,19 @@ impl App {
             Ev::Page(PageEvent::Picked { id }) => if self.mode == Mode::Browse { self.leave_browse(Some(id)) },
             Ev::Page(PageEvent::Marks { id, marks }) => { self.marks = (id, marks); self.tell_marks(); }
             Ev::Unreachable => self.unreachable("Cannot reach YouTube. Are you online?"),
+            Ev::PageDied => self.page_died(),
+            Ev::UiDied => { let _ = self.ui.reload(); } // it asks for everything it shows once it is ready
+            Ev::EngineDied => return self.engine_died(),
             Ev::PageLoading => {
                 self.stage.page_loading();
                 if let Some(t) = self.hold() { (t.playing, t.stuck) = (false, false); }
                 self.light();
                 self.tell_ui(None);
             }
+            // As below: a hidden page has no business leaving the song.
+            Ev::OpenHere(_) if self.mode != Mode::Browse => {}
             Ev::OpenHere(to) => {
-                let song = address::video_id(&to).filter(|_| self.mode == Mode::Browse);
+                let song = address::video_id(&to);
                 self.open(to);
                 if song.is_some() { self.leave_browse(song); }
             }
@@ -1185,6 +1365,21 @@ fn watch_failures(view: &WebView, report: impl Fn() + 'static) {
     let _ = unsafe { view.webview().add_NavigationCompleted(&handler, &mut 0) };
 }
 
+/// Calls back when a process behind this view has died. `true`: the whole engine.
+fn watch_deaths(view: &WebView, report: impl Fn(bool) + 'static) {
+    use webview2_com::{Microsoft::Web::WebView2::Win32::*, ProcessFailedEventHandler};
+    let handler = ProcessFailedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+        unsafe { args.ProcessFailedKind(&mut kind)? };
+        // The others are started again by the engine itself.
+        if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED { report(true); }
+        if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED { report(false); }
+        Ok(())
+    }));
+    let _ = unsafe { view.webview().add_ProcessFailed(&handler, &mut 0) };
+}
+
 fn serve(path: &str) -> Response<Cow<'static, [u8]>> {
     let (kind, body): (&str, &'static [u8]) = match path {
         "/" => ("text/html; charset=utf-8", include_bytes!("../ui/index.html")),
@@ -1202,7 +1397,7 @@ fn main() {
     let proxy = event_loop.create_proxy();
     if !probing() {
         let p = proxy.clone();
-        if !os::first_copy(move || { let _ = p.send_event(Ev::Knock); }) { return; }
+        if !os::first_copy(std::env::args().any(|a| a == AGAIN), move || { let _ = p.send_event(Ev::Knock); }) { return; }
         os::renew_start_entry();
     }
     let p = proxy.clone();

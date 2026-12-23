@@ -31,7 +31,13 @@ pub struct Track {
     /// The person has just chosen something on the page or with a media key.
     #[serde(skip_serializing)]
     pub hand: bool,
+    /// The person stopped it with a key of the keyboard or the headphones.
+    #[serde(skip_serializing)]
+    pub stop: bool,
     pub error: bool,
+    /// It will never play: taken down, private or not for this country.
+    #[serde(skip_serializing)]
+    pub gone: bool,
     /// Why it cannot be played, in YouTube's own words or ours.
     pub reason: String,
     pub volume: u8,
@@ -80,7 +86,9 @@ struct RawTrack {
     muted: bool,
     stuck: bool,
     hand: bool,
+    stop: bool,
     error: bool,
+    gone: bool,
     reason: String,
     volume: f64,
     repeat: bool,
@@ -123,7 +131,9 @@ pub fn parse_page(from: &str, body: &str) -> Option<PageEvent> {
         muted: raw.muted,
         stuck: raw.stuck,
         hand: raw.hand,
+        stop: raw.stop,
         error: raw.error,
+        gone: raw.error && raw.gone,
         reason: short(&raw.reason, 160),
         volume: raw.volume.clamp(0.0, 100.0) as u8,
         repeat: raw.repeat,
@@ -203,6 +213,8 @@ pub enum PageCommand {
     Onward,
     /// Any other song, without loading the page again. `url` is the way out when YouTube does not follow.
     Go { id: String, list: Option<String>, t: f64, url: String },
+    /// The same song again from the same second, without leaving the page it is on.
+    Reload { t: f64 },
     /// Another song of the open list.
     Jump { id: String },
     Seek { t: f64 },

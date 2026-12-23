@@ -6,17 +6,22 @@ use windows::core::{HSTRING, Interface, PWSTR, Result};
 /// Folder name -> what was installed from it.
 type Record = BTreeMap<String, (String, String)>; // id, version
 
-/// Copies the extensions shipped next to the program into the data folder on first use.
+/// Copies the extensions shipped next to the program into the data folder: on first use, and when the program
+/// brings a newer one. A newer one the person put there themselves stays.
 pub fn provide(shipped: &Path, folder: &Path) {
     let Ok(entries) = fs::read_dir(shipped) else { return };
     for e in entries.flatten().filter(|e| e.path().join("manifest.json").is_file()) {
         let to = folder.join(e.file_name());
-        if !to.exists() {
-            let draft = folder.join(format!("{}.new", e.file_name().to_string_lossy()));
-            let _ = fs::remove_dir_all(&draft);
-            if copy(&e.path(), &draft).is_ok() {
-                let _ = fs::rename(&draft, &to);
-            }
+        let newer = || version(&to).is_some_and(|had| version(&e.path()).is_some_and(|v| parts(&v) > parts(&had)));
+        if !to.exists() || newer() {
+            let (draft, old) = (folder.join(format!("{}.new", e.file_name().to_string_lossy())), folder.join(format!("{}.old.new", e.file_name().to_string_lossy())));
+            let _ = (fs::remove_dir_all(&draft), fs::remove_dir_all(&old));
+            if copy(&e.path(), &draft).is_err() { continue; }
+            // The old one steps aside first, so there is a working one at every moment something can go wrong.
+            let aside = to.exists();
+            if aside && fs::rename(&to, &old).is_err() { continue; }
+            if fs::rename(&draft, &to).is_err() && aside { let _ = fs::rename(&old, &to); }
+            let _ = fs::remove_dir_all(&old);
         }
     }
 }
@@ -28,6 +33,11 @@ fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
         if e.file_type()?.is_dir() { copy(&e.path(), &to.join(e.file_name()))? } else { fs::copy(e.path(), to.join(e.file_name())).map(|_| ())? }
     }
     Ok(())
+}
+
+/// "2026.1218.1630" as numbers, so that 10 comes after 9.
+fn parts(version: &str) -> Vec<u64> {
+    version.split('.').map(|p| p.parse().unwrap_or(0)).collect()
 }
 
 fn version(dir: &Path) -> Option<String> {
@@ -52,12 +62,12 @@ pub fn sync(view: &ICoreWebView2, folder: PathBuf, record_file: PathBuf, done: i
         profile.GetBrowserExtensions(&ProfileGetBrowserExtensionsCompletedHandler::create(Box::new(move |_, list| {
             let mut present = Vec::new();
             if let Some(list) = list {
+                // Whatever cannot be read counts as missing; an answer has to follow in any case, the first page waits for it.
                 let mut n = 0;
-                list.Count(&mut n)?;
+                let _ = list.Count(&mut n);
                 for i in 0..n {
                     let mut id = PWSTR::null();
-                    list.GetValueAtIndex(i)?.Id(&mut id)?;
-                    present.push(webview2_com::take_pwstr(id));
+                    if list.GetValueAtIndex(i).and_then(|x| x.Id(&mut id)).is_ok() { present.push(webview2_com::take_pwstr(id)); }
                 }
             }
             let mut record: Record = fs::read_to_string(&record_file).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
@@ -120,5 +130,32 @@ pub fn sync(view: &ICoreWebView2, folder: PathBuf, record_file: PathBuf, done: i
             record.clear();
             Ok(())
         })))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_newer_blocker_replaces_the_old_one_but_never_the_other_way_round() {
+        let base = std::env::temp_dir().join(format!("tunestill-extensions-{}", std::process::id()));
+        let (shipped, folder) = (base.join("shipped"), base.join("data"));
+        let put = |dir: &Path, v: &str| {
+            fs::create_dir_all(dir).unwrap();
+            fs::write(dir.join("manifest.json"), format!(r#"{{"version":"{v}"}}"#)).unwrap();
+            fs::write(dir.join(format!("only-in-{v}")), "").unwrap();
+        };
+        let ship = |v: &str| { let _ = fs::remove_dir_all(&shipped); put(&shipped.join("ubol"), v); fs::create_dir_all(&folder).unwrap(); provide(&shipped, &folder); };
+        let has = |v: &str| version(&folder.join("ubol")).as_deref() == Some(v) && folder.join("ubol").join(format!("only-in-{v}")).exists();
+
+        ship("2026.9.1");
+        assert!(has("2026.9.1"), "first use");
+        ship("2026.10.1");
+        assert!(has("2026.10.1") && !folder.join("ubol/only-in-2026.9.1").exists(), "nothing of the old one is left");
+        ship("2026.9.2");
+        assert!(has("2026.10.1"), "the person may have put a newer one there");
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 1, "no drafts are left behind");
+        fs::remove_dir_all(base).unwrap();
     }
 }

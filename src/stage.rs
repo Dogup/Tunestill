@@ -14,8 +14,9 @@ const REST_PAUSED: Duration = Duration::from_secs(2 * 3600);
 const REST_EMPTY: Duration = Duration::from_secs(5 * 60);
 /// A report of the page can still speak of the time before the person pressed pause.
 const LATE: Duration = Duration::from_millis(1500);
-/// A player that breaks down stops first and names the reason a moment later.
-const BREAKDOWN: Duration = Duration::from_secs(3);
+/// A player that breaks down stops first and names the reason later, at worst with one of its regular reports.
+/// The buttons and the media keys are told apart from that; this is for a stop nobody has explained.
+const BREAKDOWN: Duration = Duration::from_secs(30);
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Stage {
@@ -51,6 +52,10 @@ impl Stage {
 
     pub fn halt(&mut self, now: Instant) {
         self.halted_at = Some(now);
+    }
+
+    pub fn halted(&self) -> bool {
+        self.halted_at.is_some()
     }
 
     pub fn go(&mut self) {
@@ -168,12 +173,13 @@ mod tests {
         a.halt(t0 + s(2));
         a.heard(true, t0 + s(2)); // a report from just before
         assert!(a.stopped_by_person(t0 + s(2)));
-        // Paused with a media key: the app only hears of the silence.
+        // Stopped in a way the app only hears of as silence.
         let mut b = Stage::new(Mode::Widget, true);
         b.reported(true, 5.0);
         b.heard(false, t0);
         assert!(!b.stopped_by_person(t0 + s(1)), "a broken player goes quiet first too");
-        assert!(b.stopped_by_person(t0 + s(10)));
+        assert!(!b.stopped_by_person(t0 + s(12)), "and may name the reason only with its next report");
+        assert!(b.stopped_by_person(t0 + s(60)));
         // Paused while the page was still loading.
         let mut c = Stage::new(Mode::Widget, true);
         assert!(!c.unwelcome(true));

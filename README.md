@@ -54,7 +54,7 @@ Tunestill has no server of its own and collects nothing. Your YouTube session, s
 
 ## Ad blocking and extensions
 
-The ZIP includes an unmodified copy of [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), a separate program under GPL-3.0. It does not update itself inside Tunestill. When ads come back, replace the contents of `%LOCALAPPDATA%\Tunestill\extensions\ubol` with the latest `chromium.zip` and restart Tunestill. Other unpacked Chromium extensions go into their own folder next to it.
+The ZIP includes an unmodified copy of [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), a separate program under GPL-3.0. It does not update itself inside Tunestill. A new version of Tunestill brings a newer copy along when there is one. When ads come back before that, replace the contents of `%LOCALAPPDATA%\Tunestill\extensions\ubol` with the latest `chromium.zip` and restart Tunestill. Other unpacked Chromium extensions go into their own folder next to it.
 
 Blocking ads is against the YouTube Terms of Service. To run Tunestill without it, delete the `extensions` folder from the extracted ZIP before the first start.
 

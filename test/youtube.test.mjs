@@ -11,16 +11,18 @@ const shelf = (o = {}) => ({ o, setItem(k, v) { o[k] = String(v); }, getItem: (k
 function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = false, list = null, ad = false, start, tab = shelf(), before = null, data = null, length = 370 } = {}) {
   const calls = [], sent = [], listeners = {}, timers = [];
   const video = { paused: false, ended: false, muted: false, loop: false, currentTime: 42, duration: length, readyState: 4 };
-  const loud = { v: 62 };
+  const loud = { v: 62 }, state = { ad, dead: null, muted: null };
   const note = (name) => (...args) => { calls.push([name, ...args]); };
   const player = {
-    classList: { contains: (c) => ad && c === "ad-showing" },
+    classList: { contains: (c) => state.ad && c === "ad-showing" },
     querySelector: () => video,
     getPlayerState: () => 1,
-    getVideoData: () => ({ video_id: "iHzGIVI81H4", title: "Time", author: "Khruangbin", isLive: false }),
+    getVideoData: () => (state.dead ? { title: "", author: "" } : { video_id: "iHzGIVI81H4", title: "Time", author: "Khruangbin", isLive: false }),
+    getPlayerResponse: () => ({ playabilityStatus: state.dead ?? { status: "OK" } }),
+    stopVideo: note("stop"),
     getCurrentTime: () => video.currentTime,
     getDuration: () => length,
-    isMuted: () => video.muted,
+    isMuted: () => state.muted ?? video.muted,
     getVolume: () => loud.v,
     getPlaylist: () => list,
     getPlaylistIndex: () => 1,
@@ -36,6 +38,8 @@ function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = fa
   let now = 0;
   const keys = {};
   const later = (f, ms) => { const t = { f, at: now + ms }; timers.push(t); return t; };
+  let ahead = 0;
+  class Clock extends Date { static now() { return Date.now() + ahead; } }
   const u = new URL(url);
   const w = {
     location: { origin: u.origin, href: url, pathname: u.pathname, search: u.search, replace: note("replace"), assign: note("assign") },
@@ -51,7 +55,7 @@ function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = fa
     KeyboardEvent: class { constructor(type, more) { Object.assign(this, more, { type }); } },
     Event: class { constructor(type) { this.type = type; } }, encodeURIComponent,
     clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-    URLSearchParams,
+    URLSearchParams, Date: Clock,
     navigator: { mediaSession: { setActionHandler(k, f) { keys[k] = f; } } },
   };
   w.window = w;
@@ -59,12 +63,13 @@ function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = fa
   w.top = framed ? {} : w;
   vm.runInNewContext(code, w);
   return {
-    w, calls, sent, video, loudness, tab, keys, found, loud,
+    w, calls, sent, video, state, loudness, tab, keys, found, loud,
     ask: (open) => { found["yt-confirm-dialog-renderer"] = open ? dialog : null; },
     unload: () => { found["#movie_player"] = null; },
     did: (name) => calls.filter((c) => c[0] === name),
     flush: () => { for (const t of timers.splice(0)) t.f(); },
     pass: (ms) => { now += ms; for (const t of timers.filter((t) => t.at <= now)) { timers.splice(timers.indexOf(t), 1); t.f(); } },
+    wait: (ms) => { ahead += ms; },
     run: (m) => w.__tunestill.run(m),
     fire: (name, e = {}) => (listeners[name] ?? []).forEach((f) => f(e)),
     go: (path) => { const x = new URL(path, url); w.location.pathname = x.pathname; w.location.search = x.search; },
@@ -366,4 +371,67 @@ test("a volume chosen without a video applies to the next one", () => {
   p.unload();
   p.run({ cmd: "volume", v: 15 });
   assert.equal(p.loudness().volume, 15);
+});
+
+test("a video that is gone is named as such, though YouTube gives it no id", () => {
+  const p = page({ data: real() });
+  p.state.dead = { status: "ERROR", reason: "This video is unavailable" };
+  p.fire("emptied"); p.pass(100);
+  assert.equal(p.sent.filter((m) => m.error).length, 0, "it may still be the song before");
+  p.wait(1500); p.pass(1500); p.pass(100);
+  const s = p.sent.at(-1);
+  assert.deepEqual([s.id, s.error, s.gone, s.reason, s.playing], ["iHzGIVI81H4", true, true, "This video is unavailable", false]);
+  assert.equal(s.next[0].id, "wAPCSnAhhC8", "so the music can go on");
+});
+
+test("a request to sign in is an error, but no reason to run through all songs", () => {
+  const p = page();
+  p.state.dead = { status: "LOGIN_REQUIRED", reason: "Sign in" };
+  p.fire("emptied"); p.pass(100); p.wait(1500); p.pass(1500); p.pass(100);
+  assert.deepEqual([p.sent.at(-1).error, p.sent.at(-1).gone], [true, false]);
+});
+
+test("touching the volume at bedtime does not call off the sleep", () => {
+  const p = page();
+  p.run({ cmd: "fade", s: 2 }); p.pass(200);
+  p.run({ cmd: "volume", v: 40 }); p.run({ cmd: "loop", on: false });
+  for (let i = 0; i < 12; i++) p.pass(200);
+  assert.equal(p.did("pause").length, 1);
+  assert.deepEqual([p.loud.v, p.loudness().volume], [40, 40], "the new volume is the one that stays");
+});
+
+test("sound turned off or on during an ad stays that way after it", () => {
+  const p = page({ ad: true }); p.state.muted = false;
+  p.pass(1000); assert.equal(p.video.muted, true);
+  p.run({ cmd: "hush", on: true, v: 62 }); p.state.ad = false; p.pass(1000);
+  assert.equal(p.video.muted, true, "the person wanted silence");
+  p.state.ad = true; p.pass(1000); p.run({ cmd: "volume", v: 50 }); p.state.ad = false; p.pass(1000);
+  assert.equal(p.video.muted, false);
+});
+
+test("the keyboard's pause is told apart from a stop of YouTube's own", () => {
+  const p = page();
+  p.fire("playing"); p.pass(100); p.video.paused = true; p.fire("pause"); p.pass(100);
+  assert.equal(p.sent.at(-1).stop, false);
+  p.keys.pause(); p.pass(100);
+  assert.deepEqual([p.did("pause").length, p.sent.at(-1).stop], [1, true]);
+  p.keys.play(); p.video.paused = false; p.fire("playing"); p.pass(100);
+  assert.deepEqual([p.did("play").length, p.sent.at(-1).stop], [1, false]);
+});
+
+test("a song that broke off while browsing starts over in the player, not by leaving the page", () => {
+  const p = page();
+  p.run({ cmd: "reload", t: 95.7 });
+  assert.deepEqual(p.calls, [["stop"], ["play"]]);
+  p.video.currentTime = 0; p.fire("timeupdate");
+  assert.equal(p.did("seek").length, 0, "there is no sound yet");
+  p.video.currentTime = 0.6; p.fire("timeupdate"); p.fire("timeupdate");
+  assert.deepEqual(p.did("seek"), [["seek", 95.7, true]], "back to where it was, once");
+});
+
+test("when the connection is back, a waiting song asks for its data at once", () => {
+  const p = page();
+  p.fire("online"); p.pass(1000); assert.equal(p.did("seek").length, 0, "nothing is wrong");
+  p.video.readyState = 2; p.fire("online"); p.pass(1000);
+  assert.deepEqual(p.did("seek"), [["seek", 42, true]]);
 });
