@@ -1,7 +1,7 @@
 //! What the player remembers between runs.
 use crate::{
     address::{is_token, is_video_id},
-    geometry::{Mode, Point},
+    geometry::{Mode, Place, Point},
     song::Song,
     store,
 };
@@ -43,9 +43,24 @@ pub struct Last {
 pub struct Settings {
     pub mode: Mode,
     pub pin: Pin,
+    /// The player stays above all other windows. The widget has its own choice, `pin`.
+    pub above: bool,
+    /// Where the picture of the player lies.
+    pub place: Place,
     pub theme: Theme,
     pub scale: f64,
     pub volume: u8,
+    /// The picture loses its colour as the song goes on, in place of the time line.
+    pub fade: bool,
+    pub glass: bool,
+    /// The next songs lie behind the picture.
+    pub layers: bool,
+    /// How much of the picture is left when it is glass, in percent.
+    pub opacity: u8,
+    /// How much of the glass is frost, in percent. At 0 what lies behind stays sharp.
+    pub blur: u8,
+    /// Only the panel is shown, with a strip of the picture above it.
+    pub folded: bool,
     pub player_at: Option<Point>,
     pub widget_at: Option<Point>,
     pub last: Option<Last>,
@@ -53,7 +68,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mode: Mode::Player, pin: Pin::Desktop, theme: Theme::Light, scale: 1.0, volume: 60, player_at: None, widget_at: None, last: None }
+        Self { mode: Mode::Player, pin: Pin::Desktop, above: false, place: Place::Up, theme: Theme::Light, scale: 1.0, volume: 60, fade: true, glass: false, layers: true, opacity: 65, blur: 50, folded: false, player_at: None, widget_at: None, last: None }
     }
 }
 
@@ -69,6 +84,8 @@ impl Settings {
     fn cleaned(mut self) -> Self {
         self.scale = if self.scale.is_finite() { self.scale.clamp(0.8, 2.0) } else { 1.0 };
         self.volume = self.volume.min(100);
+        self.opacity = self.opacity.clamp(30, 95);
+        self.blur = self.blur.min(100);
         if self.mode == Mode::Browse {
             self.mode = Mode::Player;
         }
@@ -112,6 +129,7 @@ mod tests {
     fn a_missing_file_gives_the_agreed_defaults() {
         let s = Settings::load(&file("missing"));
         assert_eq!((s.mode, s.pin, s.theme, s.volume), (Mode::Player, Pin::Desktop, Theme::Light, 60));
+        assert_eq!((s.fade, s.glass, s.layers, s.folded), (true, false, true, false));
     }
 
     #[test]
@@ -127,8 +145,8 @@ mod tests {
     fn unknown_and_silly_values_do_not_break_the_start() {
         let f = file("silly");
         fs::create_dir_all(f.parent().unwrap()).unwrap();
-        fs::write(&f, r#"{"mode":"browse","scale":50,"volume":200,"eski":1,"last":{"id":"../x"}}"#).unwrap();
+        fs::write(&f, r#"{"mode":"browse","scale":50,"volume":200,"opacity":0,"eski":1,"last":{"id":"../x"}}"#).unwrap();
         let s = Settings::load(&f);
-        assert_eq!((s.mode, s.scale, s.volume, s.last), (Mode::Player, 2.0, 100, None));
+        assert_eq!((s.mode, s.scale, s.volume, s.opacity, s.last), (Mode::Player, 2.0, 100, 30, None));
     }
 }

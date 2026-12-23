@@ -28,6 +28,15 @@ pub fn save<T: Serialize>(value: &T, path: &Path) -> io::Result<()> {
     fs::rename(draft, path)
 }
 
+/// Adds a line to a small text file. It starts over when it has grown, so it never becomes large.
+pub fn note(path: &Path, line: &str) {
+    use std::io::Write;
+    let full = std::fs::metadata(path).is_ok_and(|m| m.len() > 64 * 1024);
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).write(true).append(!full).truncate(full).open(path) {
+        let _ = writeln!(f, "{line}");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

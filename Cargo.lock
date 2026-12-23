@@ -1140,24 +1140,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "tunestill"
-version = "0.1.4"
-dependencies = [
- "arboard",
- "muda",
- "serde",
- "serde_json",
- "tao",
- "tray-icon",
- "url",
- "webview2-com",
- "windows",
- "windows-registry",
- "winresource",
- "wry",
-]
-
-[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2301,6 +2283,25 @@ dependencies = [
  "png",
  "thiserror 2.0.21",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "tunestill"
+version = "0.1.5"
+dependencies = [
+ "arboard",
+ "muda",
+ "serde",
+ "serde_json",
+ "tao",
+ "tray-icon",
+ "url",
+ "webview2-com",
+ "windows",
+ "windows-numerics",
+ "windows-registry",
+ "winresource",
+ "wry",
 ]
 
 [[package]]

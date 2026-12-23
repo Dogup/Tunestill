@@ -37,8 +37,97 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.7; strok
 .picture img:not([src]) { visibility: hidden; }
 #ghost { position: absolute; inset: 0; }
 
+/* what has been heard has lost its colour */
+#faded { display: none; position: absolute; inset: 0 calc(100% - var(--part, 0%)) 0 0; z-index: 2; backdrop-filter: grayscale(1); box-shadow: 1px 0 #ffffff8c; pointer-events: none; }
+[data-fade] #faded { display: block; }
+[data-fade] :is(#line-path, #line-dot, #line-marks, #line-rail) { opacity: 0; transition: opacity .15s; }
+[data-fade] .sheet:has(#seek:hover, #seek:active, #seek:focus-visible) :is(#line-path, #line-dot, #line-marks, #line-rail) { opacity: 1; }
+:is([data-state="empty"], [data-state="error"]) #faded { display: none; }
+
+/* Frosted glass: Windows blurs what lies behind (glass.rs), the picture lets it through. A fine grain and a lit edge make it a sheet of glass. */
+[data-glass] .front { background: none; }
+[data-glass] .picture { opacity: var(--clear, .75); }
+[data-glass] .front::before { content: ""; position: absolute; inset: 0; z-index: 1; border-radius: inherit; pointer-events: none; box-shadow: inset 0 1px #ffffff59, inset 0 0 0 1px #ffffff1f; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 .5 0 0 0 -.16'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.3'/%3E%3C/svg%3E"); }
+[data-glass] :is(.chips, .tools, #level, .deck, .sheet, #drop) { z-index: 2; }
+[data-glass] #drop { z-index: 4; }
+[data-glass] .peek { opacity: var(--clear, .65); clip-path: inset(0 0 calc(100% - var(--step) - 1px)); } /* the cards behind are glass too; cut, or they would show through the picture */
+[data-glass] .peek.far { clip-path: inset(0 0 calc(100% - var(--step) * .92 - 1px)); }
+[data-glass] .peek:hover { clip-path: inset(0 0 calc(100% - var(--step) - 4px)); }
+[data-glass] .peek::after { border-radius: inherit; box-shadow: inset 0 1px #ffffff59; background: #0006; opacity: .6; }
+
+/* The picture put away: it goes down behind the panel and takes the cards along. A strip of it always stays, to bring it back. */
+[data-mode="player"] #card { transition: opacity .14s, top .26s cubic-bezier(.4, 0, .2, 1), left .26s cubic-bezier(.4, 0, .2, 1), right .26s cubic-bezier(.4, 0, .2, 1); }
+[data-folded] #card { top: calc(100% - 30px - var(--low) - 26px); }
+.peek { transition: transform .18s ease-out, opacity .2s; }
+:is([data-folded], [data-bare]) .peek { opacity: 0; pointer-events: none; }
+[data-folded] :is(.only-open, #glass, #fade, .chips, .blank) { display: none; }
+#unfold { display: none; }
+[data-folded] #unfold { display: grid; position: absolute; inset: 0 0 auto; height: 23px; z-index: 3; border-radius: var(--radius) var(--radius) 0 0; color: #fff; }
+#unfold svg { width: 40px; height: 15px; padding: 1px 0; border-radius: 8px; background: #101314cc; stroke-width: 2; transition: background .15s, width .15s; }
+#unfold:hover svg { width: 64px; background: #101314; }
+#unfold:hover { background: #ffffff1f; }
+[data-folded] .tools { z-index: 3; right: 10px; top: 36px; background: none; color: var(--ink); }
+[data-folded] #card:is(:hover, :focus-within) .words { mask-image: linear-gradient(90deg, #000 calc(100% - 163px), transparent calc(100% - 135px)); }
+[data-folded] .tools button:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+[data-folded] .sheet:has(#like:not([hidden])) .words { margin-right: 40px; }
+[data-folded] .front:has(#like:not([hidden])) .tools { right: 50px; }
+[data-folded] #seek { top: -3px; height: 13px; } /* the strip above belongs to the picture */
+[data-folded] #seek-tip { top: 9px; z-index: 4; }
+[data-folded] #note { top: calc(100% - 100px); }
+[data-folded] #drop { padding: 0; }
+
+/* The picture beside the panel, as high as it: 224 px wide, so a 16:9 cover is seen whole. The cards look out at its far side. */
+:is([data-place="right"], [data-place="left"]) { --panel: calc(100vw - 274px); --step: 13px; }
+[data-place="right"] { --gone: -101%, 0; }
+[data-place="left"] { --gone: 101%, 0; }
+:is([data-place="right"], [data-place="left"]) #card { top: 14px; }
+[data-place="right"] #card { right: 30px; }
+[data-place="left"] #card { left: 30px; }
+[data-place="right"][data-folded] #card { right: 228px; }
+[data-place="left"][data-folded] #card { left: 228px; }
+:is([data-place="right"], [data-place="left"]) .sheet { width: var(--panel); }
+[data-place="right"] .sheet { right: auto; box-shadow: 10px 0 26px -4px #0008; }
+[data-place="left"] .sheet { left: auto; box-shadow: -10px 0 26px -4px #0008; }
+:is([data-place="right"], [data-place="left"]) .picture { bottom: 0; }
+[data-place="right"] .picture { left: calc(var(--panel) - 18px); }
+[data-place="left"] .picture { right: calc(var(--panel) - 18px); }
+:is([data-place="right"], [data-place="left"]) .picture img { object-position: 50% 50%; }
+:is([data-place="right"], [data-place="left"]) .peek { width: 90px; height: auto; border-radius: 14px; }
+:is([data-place="right"], [data-place="left"]) .peek img { height: 100%; }
+:is([data-place="right"], [data-place="left"]) .peek.near { top: 9px; bottom: 9px; }
+:is([data-place="right"], [data-place="left"]) .peek.far { top: 19px; bottom: 19px; }
+[data-place="right"] .peek.near { left: auto; right: calc(var(--step) * -1); }
+[data-place="right"] .peek.far { left: auto; right: calc(var(--step) * -1.92); }
+[data-place="left"] .peek.near { right: auto; left: calc(var(--step) * -1); }
+[data-place="left"] .peek.far { right: auto; left: calc(var(--step) * -1.92); }
+[data-place="right"] .peek:hover { transform: translateX(3px); }
+[data-place="left"] .peek:hover { transform: translateX(-3px); }
+[data-place="right"][data-glass] .peek { clip-path: inset(0 0 0 calc(100% - var(--step) - 1px)); }
+[data-place="right"][data-glass] .peek.far { clip-path: inset(0 0 0 calc(100% - var(--step) * .92 - 1px)); }
+[data-place="left"][data-glass] .peek { clip-path: inset(0 calc(100% - var(--step) - 1px) 0 0); }
+[data-place="left"][data-glass] .peek.far { clip-path: inset(0 calc(100% - var(--step) * .92 - 1px) 0 0); }
+[data-place="right"][data-folded] #unfold { inset: 0 0 0 auto; width: 25px; height: auto; border-radius: 0 var(--radius) var(--radius) 0; }
+[data-place="left"][data-folded] #unfold { inset: 0 auto 0 0; width: 25px; height: auto; border-radius: var(--radius) 0 0 var(--radius); }
+:is([data-place="right"], [data-place="left"]) #unfold svg { position: absolute; left: 50%; top: 50%; translate: -50% -50%; rotate: 90deg; }
+[data-place="left"] #unfold svg { rotate: -90deg; }
+[data-place="right"][data-folded] .tools { right: 36px; }
+[data-place="right"][data-folded] .front:has(#like:not([hidden])) .tools { right: 76px; }
+:is([data-place="right"], [data-place="left"]):not([data-folded]) .tools { top: 9px; right: 9px; width: 145px; height: 60px; flex-wrap: wrap; z-index: 3; }
+[data-place="left"]:not([data-folded]) .tools { right: auto; left: 9px; }
+:is([data-place="right"], [data-place="left"]) .front .chips { top: auto; bottom: 9px; left: calc(var(--panel) + 9px); }
+[data-place="left"] .front .chips { left: 9px; }
+[data-mode="player"][data-place="right"] #card .front .chips { right: 9px; }
+[data-mode="player"][data-place="left"] #card .front .chips { right: calc(var(--panel) + 9px); }
+:is([data-place="right"], [data-place="left"]) #seek { top: -3px; height: 13px; }
+:is([data-place="right"], [data-place="left"]) #seek-tip { top: 9px; z-index: 4; }
+:is([data-place="right"], [data-place="left"]) #note { top: calc(100% - 100px); }
+:is([data-place="right"], [data-place="left"]) #drop { padding: 0; }
+:is([data-place="right"], [data-place="left"])[data-state="empty"] .blank { width: 64px; top: 70%; }
+[data-place="right"][data-state="empty"] .blank { left: 130px; }
+[data-place="left"][data-state="empty"] .blank { left: 112px; }
+
 .chips { position: absolute; left: 12px; top: 12px; right: 12px; display: flex; gap: 6px; }
-[data-mode="player"] #card:is(:hover, :focus-within) .chips { right: 184px; }
+[data-mode="player"] #card:is(:hover, :focus-within) .chips { right: 279px; }
 .chip, .tools { height: 30px; border-radius: 9px; background: #101314cc; color: #fff; display: flex; align-items: center; }
 .chip { min-width: 0; padding: 0 11px; font-size: 12.5px; white-space: nowrap; }
 .chip b { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -52,13 +141,13 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.7; strok
 #card:is(:hover, :focus-within) #place { opacity: 1; }
 .tools { position: absolute; top: 12px; }
 .tools { right: 12px; opacity: 0; transition: opacity .15s; }
-.tools button { width: 32px; height: 30px; }
+.tools button { width: 29px; height: 30px; }
 .tools svg { width: 17px; height: 17px; }
 .tools button:hover { background: #ffffff26; border-radius: 9px; }
 #card:hover .tools, #card:focus-within .tools, [data-state="empty"] .tools { opacity: 1; }
 
 .sheet {
-  position: absolute; left: 0; right: 0; bottom: 0; height: var(--low); padding: 13px 20px 0 22px;
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--low); padding: 8px 20px 0 22px;
   border-radius: var(--radius); background: var(--sheet); box-shadow: 0 -10px 26px -4px #0008;
 }
 
@@ -77,15 +166,20 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.7; strok
 .sheet:has(#seek:hover) #line-dot { r: 7.5px; }
 .sheet:has(#seek:focus-visible) #line-dot { r: 8px; stroke: var(--ink); stroke-width: 2; }
 
-.words { min-width: 0; }
-[data-mode="player"] .sheet:has(#like:not([hidden])) .words { margin-right: 40px; }
-h1 { font-size: 22px; font-weight: 650; letter-spacing: -.5px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-h1.long { font-size: 17px; letter-spacing: -.3px; line-height: 1.2; padding-bottom: 3px; margin-bottom: -2px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
-[data-mode="player"] .words:has(.long) { margin-top: -7px; }
-.words p { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* always the same height, so the second line keeps its distance from the buttons */
+.words { min-width: 0; height: 52px; display: flex; flex-direction: column; justify-content: center; }
+[data-mode="player"]:not([data-state="empty"], [data-folded]) h1 { margin-right: 66px; }
+[data-mode="player"]:not([data-state="empty"], [data-folded]) .sheet:has(#like:not([hidden])) h1 { margin-right: 102px; }
+h1 { flex: none; font-size: 22px; font-weight: 650; letter-spacing: -.02em; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+h1.long { letter-spacing: -.01em; line-height: 1.15; padding-bottom: 2px; margin-bottom: -2px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.words p { flex: none; line-height: 1.25; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.looks { position: absolute; right: 13px; top: 8px; display: flex; }
+.looks .quiet { width: 34px; height: 34px; }
+.looks [aria-pressed="false"] { color: color-mix(in srgb, var(--soft) 75%, var(--sheet)); }
+.looks [aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.looks .quiet + .quiet { margin-left: 2px; }
 .quiet { width: 36px; height: 36px; border-radius: 9px; }
 .quiet:hover, .side:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
-#like { position: absolute; right: 13px; top: 12px; }
 #like.on { color: var(--accent); }
 #like.on svg { fill: currentColor; }
 
@@ -95,8 +189,8 @@ h1.long { font-size: 17px; letter-spacing: -.3px; line-height: 1.2; padding-bott
 .main svg { width: 23px; height: 23px; }
 .main:active { scale: .95; }
 /* the time, and the volume under it, as high together as the buttons */
-.beside { flex: 1; margin-left: 12px; display: grid; grid-template: 21px 25px / 25px 1fr; align-items: center; }
-.time { grid-column: 1 / -1; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.beside { flex: 1; margin-left: 14px; display: grid; grid-template: 20px 24px / 28px 1fr; align-items: center; }
+.time { grid-column: 2; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .time b { font-weight: 600; }
 .time i { font-style: normal; color: var(--soft); }
 #mute { width: 28px; height: 25px; margin-left: -7px; border-radius: 7px; }
@@ -112,7 +206,7 @@ h1.long { font-size: 17px; letter-spacing: -.3px; line-height: 1.2; padding-bott
 [data-mode="browse"] #note { top: 6px; }
 
 /* ---------- nothing chosen yet ---------- */
-[data-state="empty"] :is(.controls, #like, .line, #seek, #seek-tip, .chips) { display: none; }
+[data-state="empty"] :is(.controls, .looks, .line, #seek, #seek-tip, .chips) { display: none; }
 [data-state="empty"] .choose { display: inline-flex; align-items: center; gap: 8px; height: 44px; margin-top: 9px; padding: 0 18px 0 14px; border-radius: 13px; background: var(--ink); color: var(--sheet); font-weight: 600; }
 .blank { display: none; }
 [data-state="empty"] .blank { display: grid; place-items: center; position: absolute; left: 50%; top: 46%; width: 132px; aspect-ratio: 16 / 9; border-radius: 12px; translate: -50% -50%; color: #fff; z-index: 1; transition: transform .18s ease-out; }
@@ -171,12 +265,9 @@ h1.long { font-size: 17px; letter-spacing: -.3px; line-height: 1.2; padding-bott
 [data-mode="widget"] .peek.far { left: 19px; right: 19px; }
 [data-mode="widget"] .picture { bottom: 55px; }
 [data-mode="widget"] .sheet { height: 70px; padding: 13px 12px 0 15px; display: flex; justify-content: space-between; gap: 8px; }
-[data-mode="widget"] .words { margin: 3px 0 0; flex: 1; }
-[data-mode="widget"] h1 { font-size: 15px; letter-spacing: -.2px; line-height: 1.3; }
-[data-mode="widget"] h1.long { font-size: 13px; }
-[data-mode="widget"] .words:has(.long) { margin-top: -4px; }
+[data-mode="widget"] .words { height: 46px; margin: -1px 0 0; flex: 1; }
 [data-mode="widget"] .words p { font-size: 12.5px; }
-[data-mode="widget"] :is(#like, #place, .beside, .only-player, #line-dot, #line-marks, .deck) { display: none; }
+[data-mode="widget"] :is(.looks, #place, .beside, .only-player, #line-dot, #line-marks, .deck) { display: none; }
 [data-mode="widget"] .chips { left: 9px; top: 9px; }
 [data-mode="widget"] .chip { height: 26px; }
 [data-mode="widget"] #card:is(:hover, :focus-within) .chips { opacity: 0; }
@@ -208,8 +299,8 @@ h1.long { font-size: 17px; letter-spacing: -.3px; line-height: 1.2; padding-bott
 
 /* ---------- movement: only when something changes hands ---------- */
 /* A card goes behind the sheet as a whole and comes back the same way. The sheet and its buttons never move. */
-@keyframes gone { to { transform: translateY(101%); } }
-@keyframes laid { from { transform: translateY(101%); } }
+@keyframes gone { to { transform: translate(var(--gone, 0, 101%)); } }
+@keyframes laid { from { transform: translate(var(--gone, 0, 101%)); } }
 @keyframes reach { from { transform: translateY(-10px); filter: brightness(.55); } }
 @keyframes under { to { visibility: hidden; } }
 @keyframes step { from { transform: translateY(-12px) scaleX(.93); } }
@@ -224,7 +315,6 @@ h1.long { font-size: 17px; letter-spacing: -.3px; line-height: 1.2; padding-bott
 .back #ghost { display: block; z-index: 0; animation: under .34s step-end forwards; }
 .back #still { position: relative; z-index: 1; animation: laid .34s cubic-bezier(.2, .8, .3, 1); }
 .first #still { animation: fade .25s; }
-.scene #ghost { display: block; z-index: 1; animation: dim .9s ease-in-out forwards; }
 .words.enter { animation: settle .26s ease-out; }
 .peek.step img { animation: step .28s cubic-bezier(.2, .8, .3, 1); }
 .peek.fresh img { animation: fade .28s; }
@@ -232,5 +322,5 @@ h1.long { font-size: 17px; letter-spacing: -.3px; line-height: 1.2; padding-bott
 /* Windows can be told to show no movement. Then nothing travels, but one picture still gives way softly to the next. */
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation: none !important; transition-property: opacity !important; transition-duration: .12s !important; transition-delay: 0s !important; }
-  :is(.next, .back, .scene) #ghost { z-index: 1; animation: dim .18s ease-out forwards !important; }
+  :is(.next, .back) #ghost { z-index: 1; animation: dim .18s ease-out forwards !important; }
 }

@@ -329,6 +329,14 @@ test("answers 'still watching?' only while hidden, leaves windows the person ope
   assert.equal(p.did("confirm").length, 1, "a question that came up while hidden");
 });
 
+test("the question that stops the music is answered at once, not at the next look", () => {
+  const p = page();
+  p.w.document.hidden = true; p.pass(1100);
+  p.video.paused = true; p.ask(true);
+  p.fire("pause"); p.pass(100);
+  assert.ok(p.did("confirm").length >= 1);
+});
+
 test("previous: without a list, goes back only when a video came before", () => {
   for (const [before, back] of [["https://www.youtube.com/watch?v=5qChxU4BHVE", 1], ["https://www.youtube.com/", 0], ["https://www.youtube.com/results?search_query=x", 0], [null, 0]]) {
     const p = page({ before });
@@ -358,39 +366,4 @@ test("a volume chosen without a video applies to the next one", () => {
   p.unload();
   p.run({ cmd: "volume", v: 15 });
   assert.equal(p.loudness().volume, 15);
-});
-
-/** YouTube's preview sheets: 9 scenes each, one for every 2 seconds. */
-function withScenes(more = {}) {
-  const p = page(more), asked = [];
-  p.found["#movie_player"].getPlayerResponse = () => ({ videoDetails: { videoId: "iHzGIVI81H4" }, storyboards: { playerStoryboardSpecRenderer: { spec: "https://i.ytimg.com/sb/iHzGIVI81H4/storyboard3_L$L/$N.jpg?sqp=x|48#27#100#10#10#0#default#s0|320#180#185#3#3#2000#M$M#s1" } } });
-  Object.assign(p.w, {
-    fetch: async (url) => { asked.push([url]); return { blob: async () => "sheet" }; },
-    createImageBitmap: async (_, ...cut) => { asked.at(-1).push(cut); return { close() {} }; },
-    OffscreenCanvas: class { getContext() { return { drawImage() {} }; } async convertToBlob() { return "jpeg"; } },
-    FileReader: class { readAsDataURL() { this.result = "data:image/jpeg;base64,AAAA"; this.onload(); } },
-  });
-  const scenes = () => p.sent.filter((m) => m.type === "scene");
-  const second = async () => { p.pass(1000); await new Promise((r) => setImmediate(r)); };
-  return { ...p, asked, scenes, second };
-}
-
-test("every 20 seconds the scene of that moment is cut out of the preview sheet", async () => {
-  const p = withScenes();
-  await p.second();
-  // Second 42 is scene 21: sheet 2, the fourth on it.
-  assert.deepEqual(p.asked, [["https://i.ytimg.com/sb/iHzGIVI81H4/storyboard3_L1/M2.jpg?sqp=x&sigh=s1", [0, 180, 320, 180]]]);
-  assert.deepEqual(JSON.parse(JSON.stringify(p.scenes())), [{ type: "scene", id: "iHzGIVI81H4", picture: "data:image/jpeg;base64,AAAA" }]);
-  p.video.currentTime = 59; await p.second();
-  assert.equal(p.asked.length, 1, "nothing is fetched in between");
-  p.video.currentTime = 60; await p.second();
-  assert.equal(p.scenes().length, 2);
-  p.video.currentTime = 3; await p.second();
-  assert.equal(p.scenes().at(-1).picture, "", "back at the start the still returns");
-});
-
-test("no scene during an ad or without previews", async () => {
-  const ad = withScenes({ ad: true }); await ad.second();
-  const none = withScenes(); none.found["#movie_player"].getPlayerResponse = () => ({ videoDetails: { videoId: "iHzGIVI81H4" } }); await none.second();
-  assert.equal(ad.scenes().length + none.scenes().length, 0);
 });

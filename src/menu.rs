@@ -1,6 +1,9 @@
 //! The right-click menu, built fresh each time so its ticks always match reality.
-use tunestill::{geometry::Mode, protocol::Track, settings::{Pin, Settings, Theme}};
+use tunestill::{geometry::{Mode, Place}, protocol::Track, settings::{Pin, Settings, Theme}};
 use muda::{CheckMenuItem, ContextMenu, Menu, MenuItem, PredefinedMenuItem, Submenu};
+
+const OPACITIES: [u8; 6] = [90, 80, 75, 65, 50, 35];
+const BLURS: [u8; 5] = [100, 75, 50, 25, 0];
 
 pub struct Facts<'a> {
     pub settings: &'a Settings,
@@ -38,6 +41,23 @@ fn build(f: &Facts) -> muda::Result<Menu> {
     for (id, text, theme) in [("theme:light", "Light", Theme::Light), ("theme:dark", "Dark", Theme::Dark), ("theme:system", "Match Windows", Theme::System)] {
         look.append(&tick(id, text, true, f.settings.theme == theme))?;
     }
+    let picture = Submenu::new("Picture", true);
+    for (id, text, place) in [("place:up", "Above the panel", Place::Up), ("place:right", "Right of the panel", Place::Right), ("place:left", "Left of the panel", Place::Left)] {
+        picture.append(&tick(id, text, true, f.settings.place == place))?;
+    }
+    picture.append(&line())?;
+    picture.append(&tick("fade", "Show progress in black and white", true, f.settings.fade))?;
+    picture.append(&tick("layers", "Show the next songs behind it", true, f.settings.layers))?;
+    picture.append(&tick("fold", "Hide the picture", f.mode == Mode::Player, f.settings.folded))?;
+    picture.append(&line())?;
+    picture.append(&tick("glass", "Frosted glass", true, f.settings.glass))?;
+    for percent in OPACITIES {
+        picture.append(&tick(&format!("opacity:{percent}"), &format!("Picture opacity {percent}%"), true, f.settings.opacity == percent))?;
+    }
+    picture.append(&line())?;
+    for percent in BLURS {
+        picture.append(&tick(&format!("blur:{percent}"), &if percent == 0 { "No blur".to_owned() } else { format!("Blur {percent}%") }, true, f.settings.blur == percent))?;
+    }
     let size = Submenu::new("Size", true);
     for (id, text, scale) in [("scale:100", "Normal", 1.0), ("scale:125", "Large", 1.25), ("scale:150", "Larger", 1.5)] {
         size.append(&tick(id, text, true, (f.settings.scale - scale).abs() < 0.01))?;
@@ -64,8 +84,10 @@ fn build(f: &Facts) -> muda::Result<Menu> {
     menu.append(&item("copy", "Copy song link", song))?;
     menu.append(&sleep)?;
     menu.append(&line())?;
+    menu.append(&tick("above", "Keep the player on top", true, f.settings.above))?;
     menu.append(&place)?;
     menu.append(&look)?;
+    menu.append(&picture)?;
     menu.append(&size)?;
     menu.append(&tick("autostart", "Start with Windows", true, f.autostart))?;
     menu.append(&item("extensions", "Open extensions folder", true))?;

@@ -61,6 +61,25 @@ pub fn free_area(window: isize) -> Option<(i32, i32, i32, i32)> {
     known.then_some((r.left, r.top, r.right - r.left, r.bottom - r.top))
 }
 
+/// Moves and resizes a window in one step, so nothing in between is ever seen.
+/// (Cutting it with a window region instead makes Windows draw its old frame and a black ground behind everything.)
+pub fn place(window: isize, x: i32, y: i32, w: i32, h: i32) {
+    let _ = unsafe { SetWindowPos(HWND(window as *mut _), None, x, y, w, h, SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
+}
+
+/// Lifts a window above all others, unless it is there already.
+pub fn lift(window: isize) {
+    let window = HWND(window as *mut _);
+    if unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) } as u32 & WS_EX_TOPMOST.0 != 0 { return; }
+    let _ = unsafe { SetWindowPos(window, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) };
+}
+
+/// The text size chosen in Windows, as a factor. WebView2 enlarges the whole page by it.
+pub fn text_scale() -> f64 {
+    let percent = windows_registry::CURRENT_USER.open(r"Software\Microsoft\Accessibility").and_then(|k| k.get_u32("TextScaleFactor")).unwrap_or(100);
+    f64::from(percent.clamp(100, 225)) / 100.0
+}
+
 /// Whether the person lets Windows animate things.
 pub fn animations() -> bool {
     let mut on = BOOL(1);
@@ -115,13 +134,13 @@ pub fn double_click() -> std::time::Duration {
     std::time::Duration::from_millis(unsafe { GetDoubleClickTime() } as u64)
 }
 
-/// Whether the person can see the window: it is open and nothing covers its middle.
+/// Whether the person can see the window: it is open and nothing covers its panel.
 pub fn in_sight(window: isize) -> bool {
     let window = HWND(window as *mut _);
     let mut r = RECT::default();
     unsafe {
         IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() && GetWindowRect(window, &mut r).is_ok()
-            && GetAncestor(WindowFromPoint(POINT { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }), GA_ROOT) == window
+            && GetAncestor(WindowFromPoint(POINT { x: (r.left + r.right) / 2, y: r.bottom - (r.bottom - r.top) / 4 }), GA_ROOT) == window
     }
 }
 

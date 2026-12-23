@@ -1,6 +1,6 @@
 [package]
 name = "tunestill"
-version = "0.1.4"
+version = "0.1.5"
 edition = "2024"
 description = "A small Windows player for YouTube music that never plays the picture"
 license = "MIT"
@@ -19,7 +19,8 @@ tao = "0.38"
 tray-icon = "0.28"
 url = "2"
 webview2-com = "0.39.1"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Com", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Foundation", "System", "UI_Composition_Desktop", "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_System_Com", "Win32_System_Threading", "Win32_System_WinRT_Composition", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-numerics = "0.3"
 windows-registry = "0.101.0"
 wry = "0.58"
 

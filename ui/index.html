@@ -23,6 +23,17 @@
   <symbol id="i-small" viewBox="0 0 24 24"><path d="M6 17h12"/></symbol>
   <symbol id="i-large" viewBox="0 0 24 24"><path d="M13.500 5.500h5v5M10.500 18.500h-5v-5M18.500 5.500l-5.500 5.500M5.500 18.500l5.500-5.500"/></symbol>
   <symbol id="i-close" viewBox="0 0 24 24"><path d="M6.500 6.500l11 11M17.500 6.500l-11 11"/></symbol>
+  <symbol id="i-fade" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3.500"/><path d="M7.500 5H12v14H7.500A3.500 3.500 0 0 1 4 15.500v-7A3.500 3.500 0 0 1 7.500 5z" class="f"/></symbol>
+  <symbol id="i-glass" viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="14" rx="3.500"/><path d="M7.800 13.200l4.600-4.600M11.600 15.400l4.600-4.600"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><rect x="4" y="9" width="11" height="11" rx="2.500"/><path d="M9 5.800A2 2 0 0 1 10.800 4.500H17A2.500 2.500 0 0 1 19.500 7v6.200a2 2 0 0 1-1.300 1.800"/></symbol>
+  <symbol id="i-bare" viewBox="0 0 24 24"><rect x="4" y="9" width="11" height="11" rx="2.500"/><path d="M9 5.800A2 2 0 0 1 10.800 4.500H17A2.500 2.500 0 0 1 19.500 7v6.200a2 2 0 0 1-1.300 1.800"/><path d="M4 3.500l16.500 17"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4.500h6M10 4.500v5L7 13.500h10l-3-4v-5M12 13.500v6"/></symbol>
+  <symbol id="i-pinned" viewBox="0 0 24 24"><path d="M9 4.500h6M10 4.500v5L7 13.500h10l-3-4v-5z" fill="currentColor"/><path d="M12 13.500v6"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="3"/><path d="M5 14.500h14V17a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" class="f"/></symbol>
+  <symbol id="i-right" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="3"/><path d="M12.500 7H6a3 3 0 0 0-3 3v4a3 3 0 0 0 3 3h6.500z" class="f"/></symbol>
+  <symbol id="i-left" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="10" rx="3"/><path d="M11.500 7H18a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-6.500z" class="f"/></symbol>
+  <symbol id="i-fold" viewBox="0 0 24 24"><path d="M5 18.500h14M12 4.500v9M8 9.800l4 4 4-4"/></symbol>
+  <symbol id="i-unfold" viewBox="0 0 24 24"><path d="M5 18.500h14M12 14V5M8 8.700l4-4 4 4"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M6 12h.010M12 12h.010M18 12h.010" stroke-width="2.600"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.500 6L8.500 12l6 6"/></symbol>
 </svg>
@@ -31,15 +42,20 @@
   <button class="peek far" data-cmd="deck" tabindex="-1" aria-hidden="true"><img alt="" crossorigin="anonymous"></button>
   <button class="peek near" data-cmd="card" tabindex="-1" aria-hidden="true"><img alt="" crossorigin="anonymous"></button>
   <section class="front">
-    <div class="picture" id="picture"><img id="still" alt="" crossorigin="anonymous"><img id="ghost" alt="" crossorigin="anonymous"><button class="blank" data-cmd="browse" tabindex="-1" aria-hidden="true"><svg><use href="#i-play"/></svg></button></div>
+    <div class="picture" id="picture"><img id="still" alt="" crossorigin="anonymous"><img id="ghost" alt="" crossorigin="anonymous"><i id="faded"></i><button class="blank" data-cmd="browse" tabindex="-1" aria-hidden="true"><svg><use href="#i-play"/></svg></button></div>
+    <button id="unfold" data-cmd="fold" title="Show the picture"><svg viewBox="0 0 24 10"><path d="M7 7.500l5-5 5 5"/></svg></button>
     <div class="chips">
       <div class="chip" id="states"><span id="on-repeat" title="This song repeats"><svg><use href="#i-repeat"/></svg></span><span id="on-sleep" title="Sleep timer"><svg><use href="#i-moon"/></svg><b></b></span></div>
       <div class="chip" id="place"><b></b><span></span></div>
     </div>
     <div class="tools">
-      <button data-cmd="deck" title="Open the deck: search, up next, recently played"><svg><use href="#i-deck"/></svg></button>
-      <button data-cmd="browse" title="Open YouTube"><svg><use href="#i-page"/></svg></button>
+      <button data-cmd="deck" class="only-open" title="Open the deck: search, up next, recently played"><svg><use href="#i-deck"/></svg></button>
+      <button data-cmd="browse" class="only-open" title="Open YouTube"><svg><use href="#i-page"/></svg></button>
+      <button data-cmd="layers" id="layers" class="only-open"><svg><use href="#i-layers"/></svg></button>
+      <button data-cmd="turn" id="turn" class="only-open only-player"><svg><use href="#i-up"/></svg></button>
+      <button data-cmd="pin" id="pin"><svg><use href="#i-pin"/></svg></button>
       <button data-cmd="menu" title="Options"><svg><use href="#i-more"/></svg></button>
+      <button data-cmd="fold" id="fold" class="only-player" title="Hide the picture"><svg><use href="#i-fold"/></svg></button>
       <button data-cmd="widget" class="only-player" title="Shrink to widget"><svg><use href="#i-small"/></svg></button>
       <button data-cmd="player" class="only-widget" title="Open player"><svg><use href="#i-large"/></svg></button>
       <button data-cmd="hide" class="only-player" title="Hide in the tray, the music goes on"><svg><use href="#i-close"/></svg></button>
@@ -60,7 +76,11 @@
         <h1 id="title">No song chosen</h1>
         <p id="author">Open YouTube or drop a link here</p>
       </div>
-      <button id="like" class="quiet" data-cmd="like" title="Like"><svg><use href="#i-like"/></svg></button>
+      <div class="looks">
+        <button id="like" class="quiet" data-cmd="like" title="Like"><svg><use href="#i-like"/></svg></button>
+        <button id="glass" class="quiet" data-cmd="glass"><svg><use href="#i-glass"/></svg></button>
+        <button id="fade" class="quiet" data-cmd="fade"><svg><use href="#i-fade"/></svg></button>
+      </div>
       <div class="controls">
         <button class="side" data-cmd="prev" title="Previous"><svg><use href="#i-prev"/></svg></button>
         <button class="main" id="toggle" data-cmd="toggle" title="Play"><svg><use href="#i-play"/></svg></button>

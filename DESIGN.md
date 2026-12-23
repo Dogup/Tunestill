@@ -51,7 +51,7 @@ A faint rail runs along the whole edge under the time line. It shows what is lef
 
 ## Type
 
-Segoe UI Variable Display, which comes with Windows 11; Segoe UI on Windows 10. The song is 22 px / 650; when it does not fit it is not cut but set in two lines of 17 px. The artist is 14 px / 400, the time 13 px with figures of equal width. On the widget: 15 px and 12.5 px.
+Segoe UI Variable Display, which comes with Windows 11; Segoe UI on Windows 10. The song is 22 px / 650 and gets smaller with its length, down to 16 px; a longer name is set in two lines of 15 to 13 px. Name and artist share a space of fixed height, so they never come close to the buttons. The artist is 14 px / 400, the time 13 px with figures of equal width. On the widget the song is 15 to 13 px, in two lines 12.5 to 11.5 px, and the artist 12.5 px.
 
 ## Size
 
@@ -65,12 +65,27 @@ When animations are off in Windows nothing changes place; one still softly turns
 
 ## The panel
 
-126 px high, so that most of the player is picture. The buttons are 48 px. Beside them and as high together lie the time and, under it, the volume, which reaches the right edge.
+126 px high, so that most of the player is picture. The buttons are 48 px. Beside them and as high together lie the time and, under it, the volume, which reaches the right edge. The time starts where the volume line starts. In the upper right corner lie the like and the two looks of the picture; a look that is on has a faint ground.
 
-## The scene of the moment
+## The two looks of the picture
 
-The first 20 seconds belong to the still. After that the picture shows, every 20 seconds and after a jump, what the video shows at that moment. It comes from the small previews YouTube uses while seeking (at most 320 x 180), so nothing more of the video is loaded. A black moment is passed over. When the scene is the same picture as the still, the sharper still stays. The scene takes over softly in 0.9 s, because the song did not change hands, and the accent stays that of the song.
+A button in the dark bar, which shows under the pointer, takes the two cards behind away and brings them back.
+
+- **Progress in black and white** (on at first): the picture loses its colour from the left, as far as the song has come, with a hairline at the edge so it can be read on a picture without colour as well. The time line steps aside and comes back under the pointer. Switched off, the ordinary line shows the time. 
+- **Frosted glass** (off at first): Windows blurs what lies behind the window (`glass.rs`) and the picture lets it through, 65% opaque. Half of it is frost and half is clear, so shapes behind can still be made out. Both can be chosen in the menu under Picture. The cards behind are glass as well, just as clear. The panel stays solid, so words stay readable. A fine grain and a lit edge make it a sheet of glass. Windows has only one, strong blur, so a weaker one is made by letting the sharp view through it. Where Windows cannot do it, Tunestill says so and leaves it off.
+
+## Beside the panel
+
+The picture can also lie to the right or the left of the panel. It is then as high as the panel, 126 px, and 224 px wide, so a 16:9 cover is seen whole and its middle is the middle of the picture. The cards behind look out at its far side. The panel keeps its place and size on the screen whichever side the picture is on. The buttons lie on the picture in two rows. The deck needs more room: while it is open, the picture goes back above the panel.
+
+## Always on top
+
+A pin in the dark bar keeps what is shown now above all other windows; it is filled while it does. The player and the widget remember it separately, because the widget belongs on the desktop.
+
+## Folded
+
+The picture slides down behind the panel in 260 ms and takes the cards along. A strip of it, 26 px high, always stays above the panel with a small arrow: a click anywhere on it brings the picture back. What is left empty is cut off the window, so clicks go to what lies behind. The panel does not move. Beside the panel it folds the same way, to its own side.
 
 ## The still
 
-The largest still YouTube made from the middle of the video (`maxres2`, `sd2`, `hq2`, `mq2`, in that order). A live stream has none, so it uses its ordinary cover. Black bars are cropped when both sides have them equally; `sd2` and `hq2` are 4:3, so their own bars are cropped as well.
+The cover of the video, as it is seen on YouTube, in the largest size there is (`maxresdefault`, `sddefault`, `hqdefault`, `mqdefault`, in that order). It is fetched once and stays for the whole song. Black bars are cropped when both sides have them equally; `sddefault` and `hqdefault` are 4:3, so their own bars are cropped as well.

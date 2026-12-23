@@ -70,42 +70,6 @@
   }
   const marksNow = () => (mix.id === current() ? mix.marks : []);
 
-  /* ---------- the scene of this moment, from the small previews YouTube shows while seeking ---------- */
-  const EVERY = 20; // seconds
-  const scene = { id: null, part: 0 };
-  /** Where the preview for second `t` is: { url, x, y, w, h }, or nothing. Exact numbers come from YouTube's own description. */
-  function preview(spec, t, length) {
-    const [base, ...levels] = (spec ?? "").split("|"), level = levels.length - 1;
-    const [w, h, count, across, down, every, name, sign] = (levels[level] ?? "").split("#").map((v, i) => (i < 6 ? +v : v));
-    if (!(w > 0 && h >= 90 && count > 0 && across > 0 && down > 0)) return null;
-    const i = Math.min(count - 1, Math.floor(every > 0 ? (t * 1000) / every : (t / (length || 1)) * count)), on = i % (across * down);
-    const url = base.replace("$L", level).replace("$N", name).replace("$M", Math.floor(i / (across * down))) + "&sigh=" + sign;
-    return url.startsWith("https://i.ytimg.com/") ? { url, x: (on % across) * w, y: Math.floor(on / across) * h, w, h } : null;
-  }
-  async function showScene() {
-    const p = player(), v = p?.querySelector("video");
-    if (!v || p.classList.contains("ad-showing")) return;
-    const answer = quiet(() => p.getPlayerResponse(), null), id = answer?.videoDetails?.videoId, t = quiet(() => p.getCurrentTime(), 0);
-    if (!id || id !== current() || answer.videoDetails.isLive) return;
-    const part = Math.floor(t / EVERY);
-    if (scene.id !== id) { scene.id = id; scene.part = 0; }
-    if (part === scene.part) return;
-    scene.part = part;
-    if (!part) { send({ type: "scene", id, picture: "" }); return; } // the start belongs to the still
-    const at = preview(quiet(() => answer.storyboards.playerStoryboardSpecRenderer.spec, ""), t, quiet(() => p.getDuration(), 0));
-    if (!at) return;
-    try {
-      const sheet = await (await fetch(at.url)).blob(), cut = await createImageBitmap(sheet, at.x, at.y, at.w, at.h);
-      const board = new OffscreenCanvas(at.w, at.h);
-      board.getContext("2d").drawImage(cut, 0, 0);
-      cut.close();
-      const blob = await board.convertToBlob({ type: "image/jpeg", quality: 0.9 });
-      const picture = await new Promise((done) => { const r = new FileReader(); r.onload = () => done(r.result); r.readAsDataURL(blob); });
-      if (scene.id === id && scene.part === part) send({ type: "scene", id, picture });
-    } catch { /* the picture before stays */ }
-  }
-  setInterval(showScene, 1000);
-
   const likeButton = () => $("ytd-watch-metadata like-button-view-model button");
   const shuffleButton = () => [...document.querySelectorAll("ytd-playlist-panel-renderer #playlist-action-menu button")].at(-1);
 
@@ -188,16 +152,21 @@
   }
 
   let theirs = false; // a dialog the person opened, even if they left it open
-  setInterval(() => {
-    passAd();
-    window._lact = Date.now(); // the person is listening, so YouTube should not stop the list
-    // "Still watching?" is answered only when it comes up while nobody can see it.
+  /** "Still watching?" is answered only when it comes up while nobody can see it. */
+  function goOn() {
     const ask = $("yt-confirm-dialog-renderer"), open = !!ask?.offsetParent;
     if (!open || !document.hidden) theirs = open;
     if (open && !theirs && location.pathname === "/watch" && player()?.querySelector("video")?.paused) {
       (ask.querySelector("#confirm-button button") ?? ask.querySelector("#confirm-button"))?.click();
     }
+  }
+  setInterval(() => {
+    passAd();
+    window._lact = Date.now(); // the person is listening, so YouTube should not stop the list
+    goOn();
   }, 1000);
+  // The question stops the music, so it is looked for right after a stop and not only once a second.
+  document.addEventListener("pause", () => { for (const ms of [0, 60, 200, 450]) setTimeout(goOn, ms); }, true);
   setInterval(() => report(), 10000);
 
   // Leaving the browse view: only when the person opened a video, not when the list moved on.

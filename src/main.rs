@@ -1,13 +1,14 @@
 #![cfg_attr(not(test), windows_subsystem = "windows")]
 
 mod extensions;
+mod glass;
 mod menu;
 mod os;
 mod taskbar;
 
 use tunestill::{
     address::{self, Route},
-    geometry::{self, Area, Mode, Point},
+    geometry::{self, Area, Cut, Mode, Place, Point},
     protocol::{self, List, Mark, PageCommand, PageEvent, Track, UiCommand},
     settings::{Last, Pin, Settings, Theme},
     sleep::Sleep,
@@ -17,6 +18,7 @@ use tunestill::{
     store,
 };
 use muda::MenuEvent;
+use glass::{On, Pane};
 use os::Front;
 use std::{borrow::Cow, path::{Path, PathBuf}, time::{Duration, Instant}};
 use tao::{
@@ -32,6 +34,8 @@ use wry::{MemoryUsageLevel, NewWindowResponse, PageLoadEvent, Rect, WebContext, 
 const BAR: f64 = 44.0;
 const HOME: &str = "https://www.youtube.com/";
 const GLIDE: Duration = Duration::from_millis(150);
+/// How long the picture takes to slide behind the panel; the same as in style.css.
+const FOLD: Duration = Duration::from_millis(280);
 /// Same for both views: WebView2 refuses views that share data but differ in these.
 /// SmartScreen stays on, music may start without a click, and a covered widget still counts as open.
 /// Drawing without the graphics card saves about 150 MB here and costs no extra processor time.
@@ -103,14 +107,27 @@ struct App {
     raised: bool,
     /// The widget is on its way to a tidy place near the edge.
     glide: Option<(Point, Point, Instant)>,
+    glass: Option<glass::Glass>,
+    /// Real pixels a folded player leaves out at the edges of its window.
+    cut: Cut,
+    /// From where the window would be with the picture above the panel to where it is.
+    off: Point,
+    /// The open deck has the picture above the panel, though it belongs beside it.
+    deck: bool,
+    /// Cards behind the picture that have glass under them.
+    cards: usize,
+    /// Since when the music has stood still without being asked to.
+    broken_at: Option<Instant>,
+    /// When the window takes the shape of what is shown in it, after a movement.
+    shape_at: Option<Instant>,
     tray: Option<TrayIcon>,
     taskbar: taskbar::Buttons,
 }
 
-/// A test copy may add its own, to compare their cost.
+/// A test copy may add its own, or use only its own after a "=", to compare them.
 fn browser_args() -> String {
     let more = if probing() { std::env::var("TUNESTILL_ARGS").unwrap_or_default() } else { String::new() };
-    format!("{BROWSER_ARGS} {more}")
+    match more.strip_prefix('=') { Some(all) => all.to_owned(), None => format!("{BROWSER_ARGS} {more}") }
 }
 
 fn data_folder() -> PathBuf {
@@ -186,7 +203,7 @@ impl App {
             window, ui, youtube: None, waiting: None, leave_at: None, proxy, data, mode, small: mode, stage: Stage::new(mode, false), page_on: None,
             track, heard_at: Instant::now(), leaving: Vec::new(), repeat: None, muted: false, loud_at: None, marks: Default::default(), history,
             sleep: Sleep::Off, told_minutes: None, told_title: String::new(), rescue: Rescue::default(), chose_at: None, quiet_until: None, tray_at: None,
-            saved_at: Instant::now(), dirty: false, raised: false, glide: None, settings, tray, taskbar,
+            saved_at: Instant::now(), dirty: false, raised: false, glide: None, glass: None, cut: Cut::default(), off: Point { x: 0, y: 0 }, deck: false, cards: 0, broken_at: None, shape_at: None, settings, tray, taskbar,
         };
         app.enter(mode);
         app.window.set_visible(true);
@@ -201,9 +218,7 @@ impl App {
 
     fn enter(&mut self, mode: Mode) {
         if self.mode != mode {
-            // The old view fades out first, so it is never seen squeezed into the new size.
-            let _ = self.ui.evaluate_script("window.tunestill?.swap()");
-            std::thread::sleep(Duration::from_millis(35));
+            self.clear_away();
         }
         self.glide = None;
         self.mode = mode;
@@ -212,26 +227,31 @@ impl App {
             self.settings.mode = mode;
         }
         self.stage.set_mode(mode);
-        let (w, h) = geometry::size(mode, self.settings.scale);
+        if mode != Mode::Player { self.deck = false; }
+        self.unshape();
+        let geometry::Whole { w, h, dx, dy } = self.whole();
         let dpi = self.window.scale_factor();
         let (pw, ph) = ((w * dpi) as i32, (h * dpi) as i32);
         let zoom = dpi * self.settings.scale;
-        let inset = geometry::inset(mode, zoom);
+        let inset = geometry::inset(mode, self.place(), self.folded(), zoom, os::text_scale());
         let monitors = self.monitors();
         let screen = os::work_area().map(|(x, y, w, h)| Area { x, y, w, h }).or(monitors.first().copied()).unwrap_or(Area { x: 0, y: 0, w: 1920, h: 1080 });
         let known = match mode { Mode::Player => self.settings.player_at, Mode::Widget => self.settings.widget_at, Mode::Browse => None };
-        let at = known.map_or_else(|| geometry::first_place(mode, pw, ph, inset, zoom, screen), |p| geometry::keep_visible(p, pw, ph, inset, &monitors));
+        let off = Point { x: (dx * dpi).round() as i32, y: (dy * dpi).round() as i32 };
+        let at = known.map_or_else(|| geometry::first_place(mode, pw, ph, inset, zoom, screen), |p| geometry::keep_visible(Point { x: p.x + off.x, y: p.y + off.y }, pw, ph, inset, &monitors));
+        self.off = off;
 
         // Off with the old rules first, so the window is not dragged along while it changes.
         self.window.set_always_on_top(false);
         self.window.set_always_on_bottom(false);
         self.raised = false;
         self.window.set_inner_size(LogicalSize::new(w, h));
-        let at = if probing() { Point { x: -8000, y: 100 } } else { at };
+        let at = if probing() { Point { x: off.x - 8000, y: off.y + 100 } } else { at };
         self.window.set_outer_position(PhysicalPosition::new(at.x, at.y));
         let _ = self.window.set_skip_taskbar(mode == Mode::Widget || probing());
         self.pin();
-        self.lay_out(w, h);
+        self.lay_out();
+        self.shape_at = Some(Instant::now() + Duration::from_millis(90)); // once the new view is there
         self.dirty = true;
         self.light();
         self.taskbar.renew(); // the widget has no taskbar button, the player gets a new one
@@ -242,9 +262,25 @@ impl App {
         if self.mode == Mode::Widget {
             let top = self.settings.pin == Pin::Top;
             self.window.set_always_on_bottom(!top);
-            self.window.set_always_on_top(top);
+            if top { self.lift(); }
+        } else if self.mode == Mode::Player && self.settings.above {
+            self.lift();
         }
         self.raised = false;
+    }
+
+    /// Windows does not follow the first request of a window that has just been kept at the bottom, so it is asked again.
+    fn lift(&self) {
+        self.window.set_always_on_top(true);
+        os::lift(self.window.hwnd());
+    }
+
+    fn pin_again(&mut self) {
+        self.window.set_always_on_top(false);
+        self.window.set_always_on_bottom(false);
+        self.pin();
+        self.tell_ui(None);
+        self.save(true);
     }
 
     /// Win+D covers ordinary windows with the desktop, so a desktop widget is lifted while the desktop is in front.
@@ -255,7 +291,7 @@ impl App {
         match front {
             Front::Desktop if !self.raised => {
                 self.window.set_always_on_bottom(false);
-                self.window.set_always_on_top(true);
+                self.lift();
                 self.raised = true;
             }
             Front::Other if self.raised => {
@@ -273,7 +309,7 @@ impl App {
         let (Ok(at), size, Some((x, y, w, h))) = (self.window.outer_position(), self.window.outer_size(), os::free_area(self.window.hwnd())) else { return };
         let zoom = self.window.scale_factor() * self.settings.scale;
         let at = Point { x: at.x, y: at.y };
-        let to = geometry::settle(at, size.width as i32, size.height as i32, geometry::inset(self.mode, zoom), zoom, Area { x, y, w, h });
+        let to = geometry::settle(at, size.width as i32, size.height as i32, geometry::inset(self.mode, Place::Up, false, zoom, os::text_scale()), zoom, Area { x, y, w, h });
         if to != at { self.glide = Some((at, to, Instant::now() - if os::animations() { Duration::ZERO } else { GLIDE })); }
     }
 
@@ -288,7 +324,121 @@ impl App {
         Some(Instant::now() + Duration::from_millis(8))
     }
 
-    fn lay_out(&self, w: f64, h: f64) {
+    /// The glass goes and the whole window is there again, ready for a movement.
+    fn unshape(&mut self) {
+        if let Some(glass) = &mut self.glass { let _ = glass.hide(); }
+        self.crop(Cut::default());
+    }
+
+    /// Makes the window smaller at its edges. The view keeps its size and hangs over them, so it has nothing to redraw.
+    fn crop(&mut self, cut: Cut) {
+        let old = self.cut;
+        let Ok(at) = self.window.outer_position() else { return };
+        if cut == old { return; }
+        let size = self.window.outer_size();
+        let (left, top, right) = (cut.left - old.left, cut.top - old.top, cut.right - old.right);
+        self.cut = cut;
+        os::place(self.window.hwnd(), at.x + left, at.y + top, size.width as i32 - left - right, size.height as i32 - top);
+        self.lay_out();
+    }
+
+    /// The deck needs the room above the panel, so the picture stands there while it is open.
+    fn place(&self) -> Place {
+        if self.mode == Mode::Player && !self.deck { self.settings.place } else { Place::Up }
+    }
+
+    fn folded(&self) -> bool {
+        self.settings.folded && self.mode == Mode::Player && !self.deck
+    }
+
+    fn whole(&self) -> geometry::Whole {
+        geometry::whole(self.mode, self.place(), self.settings.scale, os::text_scale())
+    }
+
+    /// The old view fades out before the window changes, so it is never seen squeezed into the new size.
+    fn clear_away(&self) {
+        let _ = self.ui.evaluate_script("window.tunestill?.swap()");
+        std::thread::sleep(Duration::from_millis(35));
+    }
+
+    fn turn(&mut self, place: Place) {
+        self.clear_away();
+        (self.settings.place, self.settings.folded, self.deck) = (place, false, false);
+        if self.mode == Mode::Player { self.enter(Mode::Player); } else { self.tell_ui(None); }
+        self.save(true);
+    }
+
+    fn open_deck(&mut self, open: bool) {
+        if self.mode != Mode::Player || self.settings.place == Place::Up || self.deck == open { return; }
+        self.clear_away();
+        self.deck = open;
+        self.enter(Mode::Player);
+    }
+
+    /// Lays the glass behind the picture and cuts off what a folded player leaves empty.
+    fn shape(&mut self) {
+        self.shape_at = None;
+        let (zoom, text) = (self.window.scale_factor() * self.settings.scale, os::text_scale());
+        let folded = self.folded();
+        self.crop(geometry::cut(self.mode, self.place(), folded, zoom, text));
+        let size = self.window.inner_size();
+        let wanted = self.settings.glass && self.mode != Mode::Browse;
+        if wanted && self.glass.is_none() {
+            self.glass = glass::Glass::new(self.window.hwnd()).ok();
+            if self.glass.is_none() {
+                self.settings.glass = false;
+                return self.tell_ui(Some("This Windows cannot show frosted glass"));
+            }
+        }
+        let (side, top, bottom) = geometry::MARGIN;
+        let px = |v: f64| (v * zoom * text) as f32;
+        let widget = self.mode == Mode::Widget;
+        // The cards behind, as in style.css: how far in, how far out, and how much of each is seen.
+        let (step, near, far, round) = if widget { (9.0, 9.0, 19.0, 13.0) } else { (13.0, 13.0, 27.0, 16.0) };
+        let place = self.place();
+        let (front, near, far) = if place == Place::Up {
+            let top = geometry::card_top(self.mode, folded, zoom, text).map_or(px(top), |y| y as f32 - self.cut.top as f32);
+            let (x, w) = (px(side), size.width as f32 - px(2.0 * side));
+            let behind = |inset: f64, up: f64, seen: f64| Pane { x: x + px(inset), y: top - px(up), w: w - px(2.0 * inset), h: px(seen), radius: px(round), on: On::Down };
+            (Pane { x, y: top, w, h: size.height as f32 - top - px(bottom), radius: px(if widget { 15.0 } else { 18.0 }), on: On::No }, behind(near, step, step), behind(far, step * 1.92, step * 0.92))
+        } else {
+            let (left, right, above) = geometry::beside(place, folded);
+            let (x, w, h) = (px(left), size.width as f32 - px(left + right), size.height as f32 - px(above + bottom));
+            let behind = |inset: f64, from: f64, seen: f64| Pane {
+                x: if place == Place::Left { x - px(from + seen) } else { x + w + px(from) }, y: px(above + inset), w: px(seen), h: h - px(2.0 * inset),
+                radius: px(14.0), on: if place == Place::Left { On::Right } else { On::Left },
+            };
+            (Pane { x, y: px(above), w, h, radius: px(18.0), on: On::No }, behind(9.0, 0.0, step), behind(19.0, step, step * 0.92))
+        };
+        self.cards = self.cards_seen();
+        let panes = [Some(front), (self.cards > 0).then_some(near), (self.cards > 1).then_some(far)];
+        let blur = f32::from(self.settings.blur) / 100.0;
+        if let Some(glass) = &mut self.glass { let _ = if wanted { glass.show(panes, blur) } else { glass.hide() }; }
+    }
+
+    /// How many cards lie behind the picture.
+    fn cards_seen(&self) -> usize {
+        let away = !self.settings.layers || self.folded();
+        if away { 0 } else { self.track.as_ref().map_or(0, |t| t.next.len().min(2)) }
+    }
+
+    fn set_glass(&mut self, on: bool) {
+        self.settings.glass = on;
+        self.shape();
+        self.tell_ui(None);
+        self.save(true);
+    }
+
+    fn fold(&mut self, on: bool) {
+        self.settings.folded = on;
+        self.unshape();
+        self.tell_ui(None);
+        self.shape_at = Some(Instant::now() + FOLD);
+        self.save(true);
+    }
+
+    fn lay_out(&self) {
+        let geometry::Whole { w, h, .. } = self.whole();
         let place = |view: &WebView, x: f64, y: f64, w: f64, h: f64| {
             let _ = view.set_bounds(Rect { position: LogicalPosition::new(x, y).into(), size: LogicalSize::new(w, h).into() });
         };
@@ -298,7 +448,8 @@ impl App {
             if let Some(y) = &self.youtube { place(y, 0.0, BAR, w, h - BAR); }
         } else {
             let _ = self.ui.zoom(self.settings.scale);
-            place(&self.ui, 0.0, 0.0, w, h);
+            let dpi = self.window.scale_factor();
+            place(&self.ui, -f64::from(self.cut.left) / dpi, -f64::from(self.cut.top) / dpi, w, h);
             // Kept at full size but beyond the edge of the window: open for the engine, never seen.
             if let Some(y) = &self.youtube { place(y, w + 20.0, 0.0, 1180.0, 736.0); }
         }
@@ -387,8 +538,7 @@ impl App {
         if started.is_err() {
             let _ = self.proxy.send_event(Ev::Extensions(extensions::Outcome { fresh: false, failed: vec!["ad blocker".into()] }));
         }
-        let (w, h) = geometry::size(self.mode, self.settings.scale);
-        self.lay_out(w, h);
+        self.lay_out();
         self.light();
     }
 
@@ -602,10 +752,20 @@ impl App {
         if let Some(l) = self.settings.last.as_ref().filter(|l| l.id == new.id) { (new.t, new.d) = (l.t, l.d); }
         let again = self.mode != Mode::Browse && self.rescue.broke(&new.id);
         self.track = Some(new);
+        self.note_break(if again { "YouTube broke it off, opened again" } else { "YouTube broke it off, left alone" });
         if again { return self.again(); }
         self.stage.nothing_to_play();
         self.light();
         self.tell_ui(None);
+    }
+
+    /// Writes down why the music stopped by itself and how long that took. Only on this computer, to find the cause.
+    fn note_break(&mut self, what: &str) {
+        let since = self.broken_at.map_or(0.0, |t| t.elapsed().as_secs_f64());
+        self.broken_at = if what == "goes on" { None } else { self.broken_at.or(Some(Instant::now())) };
+        let time = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+        let song = self.track.as_ref().map_or(String::new(), |t| format!("{} at {:.0} s", t.id, t.t));
+        store::note(&self.data.join("breaks.txt"), &format!("{time}\t{song}\t{what}\t{since:.1} s"));
     }
 
     /// The page itself never came. Trying again by itself would only hide that from the person.
@@ -652,8 +812,16 @@ impl App {
             self.dirty = true;
             if new.playing && new.t >= 15.0 && self.history.heard(Song { id: new.id.clone(), title: new.title.clone(), author: new.author.clone(), list }) { self.keep_history(); }
         }
+        if self.track.as_ref().is_none_or(|t| t.id != new.id) { self.broken_at = None; }
+        let before = self.track.as_ref().is_some_and(|t| t.id == new.id && t.playing && !t.stuck && !t.ad);
+        let over = new.d > 0.0 && new.t > new.d - 2.0;
+        let what = if self.mode == Mode::Browse || new.ad || new.t < 1.0 || over { "" }
+            else if before && new.stuck { "waiting for data" }
+            else if before && !new.playing && !self.stage.stopped_by_person(Instant::now()) { "stopped by the page" }
+            else if self.broken_at.is_some() && new.playing && !new.stuck { "goes on" } else { "" };
         self.track = Some(new);
         self.heard_at = Instant::now();
+        if !what.is_empty() { self.note_break(what); }
         self.light();
         self.tell_ui(None);
         self.save(false);
@@ -713,10 +881,14 @@ impl App {
         self.told_minutes = self.sleep.minutes(Instant::now());
         let sleep = if matches!(self.sleep, Sleep::AfterSong(_)) { serde_json::json!("song") } else { serde_json::json!(self.told_minutes) };
         let message = serde_json::json!({
-            "settings": { "mode": self.mode, "theme": if self.dark() { "dark" } else { "light" }, "waking": self.stage.waking() && !self.stage.in_front(), "sleep": sleep },
+            "settings": { "mode": self.mode, "theme": if self.dark() { "dark" } else { "light" }, "waking": self.stage.waking() && !self.stage.in_front(), "sleep": sleep,
+                "fade": self.settings.fade, "glass": self.settings.glass, "opacity": self.settings.opacity, "folded": self.folded(), "layers": self.settings.layers,
+                "place": self.place(), "beside": self.settings.place != Place::Up,
+                "pinned": if self.mode == Mode::Widget { self.settings.pin == Pin::Top } else { self.settings.above } },
             "track": self.track, "note": note,
         });
         self.apply(&message);
+        if self.settings.glass && self.glass.is_some() && self.shape_at.is_none() && self.cards != self.cards_seen() { self.shape(); }
         self.name_window();
         self.show_buttons();
         #[cfg(feature = "probe")]
@@ -802,6 +974,16 @@ impl App {
                 self.tell_ui(None);
             }
             UiCommand::Repeat => { self.set_repeat(self.repeat.is_none()); self.tell_ui(None); }
+            UiCommand::Fade => { self.settings.fade = !self.settings.fade; self.tell_ui(None); self.save(true); }
+            UiCommand::Layers => { self.settings.layers = !self.settings.layers; self.tell_ui(None); self.save(true); }
+            UiCommand::Glass => self.set_glass(!self.settings.glass),
+            UiCommand::Fold => if self.mode == Mode::Player { self.fold(!self.settings.folded); },
+            UiCommand::Pin => {
+                if self.mode == Mode::Widget { self.settings.pin = if self.settings.pin == Pin::Top { Pin::Desktop } else { Pin::Top }; } else { self.settings.above = !self.settings.above; }
+                self.pin_again();
+            }
+            UiCommand::Turn => self.turn(match self.settings.place { Place::Up => Place::Right, Place::Right => Place::Left, Place::Left => Place::Up }),
+            UiCommand::Deck { open } => self.open_deck(open),
             UiCommand::Like => self.page(&PageCommand::Like),
             UiCommand::Song(song) => self.play(song, 0.0),
             UiCommand::Link { text } => match address::pick(&text) {
@@ -854,11 +1036,12 @@ impl App {
             },
             "pin:desktop" | "pin:top" => {
                 self.settings.pin = if id == "pin:top" { Pin::Top } else { Pin::Desktop };
-                self.window.set_always_on_top(false);
-                self.window.set_always_on_bottom(false);
-                self.pin();
-                self.save(true);
+                self.pin_again();
             }
+            "above" => { self.settings.above = !self.settings.above; self.pin_again(); }
+            "place:up" => self.turn(Place::Up),
+            "place:right" => self.turn(Place::Right),
+            "place:left" => self.turn(Place::Left),
             "theme:light" | "theme:dark" | "theme:system" => {
                 self.settings.theme = match id { "theme:light" => Theme::Light, "theme:dark" => Theme::Dark, _ => Theme::System };
                 self.tell_ui(None);
@@ -869,6 +1052,13 @@ impl App {
                 if self.mode != Mode::Browse { self.enter(self.mode); }
                 self.save(true);
             }
+            "fade" => return self.command(UiCommand::Fade),
+            "layers" => return self.command(UiCommand::Layers),
+            "glass" => return self.command(UiCommand::Glass),
+            "fold" => return self.command(UiCommand::Fold),
+            // Choosing how clear the glass is means wanting glass.
+            _ if id.starts_with("blur:") => if let Ok(percent) = id[5..].parse() { self.settings.blur = percent; self.set_glass(true); },
+            _ if id.starts_with("opacity:") => if let Ok(percent) = id[8..].parse() { self.settings.opacity = percent; self.set_glass(true); },
             "autostart" => {
                 let on = !os::starts_with_windows();
                 let done = os::start_with_windows(on);
@@ -899,6 +1089,7 @@ impl App {
             self.leave_at = None;
             if let (Some(view), Some(to)) = (&self.youtube, self.waiting.take()) { let _ = view.load_url(&to); }
         }
+        if due(self.shape_at) { self.shape(); }
         if due(self.sleep.alarm()) { self.fall_asleep(true); }
         if self.sleep.minutes(now) != self.told_minutes { self.tell_ui(None); }
         self.stage.watch(self.track.as_ref().is_some_and(|t| t.playing), now);
@@ -906,7 +1097,7 @@ impl App {
         let mut rest = self.stage.rest_at().filter(|_| self.youtube.is_some() && self.waiting.is_none());
         if due(rest) { self.rest(); rest = None; }
         let minute = self.sleep.alarm().map(|at| at.min(now + Duration::from_secs(20)));
-        [self.leave_at, minute, self.stage.give_up_at(), rest, self.slide()].into_iter().flatten().min()
+        [self.leave_at, self.shape_at, minute, self.stage.give_up_at(), rest, self.slide()].into_iter().flatten().min()
     }
 
     fn handle(&mut self, ev: Ev) -> bool {
@@ -915,7 +1106,6 @@ impl App {
             Ev::Menu(id) => return self.chosen(&id),
             Ev::Page(PageEvent::State(track)) => self.reported(*track),
             Ev::Page(PageEvent::Picked { id }) => if self.mode == Mode::Browse { self.leave_browse(Some(id)) },
-            Ev::Page(PageEvent::Scene { id, picture }) => self.apply(&serde_json::json!({ "scene": { "id": id, "url": picture } })),
             Ev::Page(PageEvent::Marks { id, marks }) => { self.marks = (id, marks); self.tell_marks(); }
             Ev::Unreachable => self.unreachable("Cannot reach YouTube. Are you online?"),
             Ev::PageLoading => {
@@ -943,7 +1133,7 @@ impl App {
                 if !second { if os::in_sight(self.window.hwnd()) { self.hide() } else { self.show() } }
             }
             Ev::Minimised => self.minimised(),
-            Ev::Rescaled => { let (w, h) = geometry::size(self.mode, self.settings.scale); self.lay_out(w, h); }
+            Ev::Rescaled => { self.lay_out(); self.shape(); }
             Ev::TrayMiddle => { if self.track.is_none() { self.show(); } return self.command(UiCommand::Toggle); }
             Ev::TrayMenu => self.menu(true),
             Ev::Dropped => self.settle(),
@@ -1046,8 +1236,9 @@ fn main() {
             Event::WindowEvent { event: WindowEvent::Focused(true), .. } => { app.focus_inside(); false }
             Event::WindowEvent { event: WindowEvent::ScaleFactorChanged { .. }, .. } => { let _ = app.proxy.send_event(Ev::Rescaled); false }
             Event::WindowEvent { event: WindowEvent::Moved(_), .. } if app.window.is_minimized() => { let _ = app.proxy.send_event(Ev::Minimised); false }
-            Event::WindowEvent { event: WindowEvent::Moved(at), .. } if !probing() => {
-                let at = Some(Point { x: at.x, y: at.y });
+            Event::WindowEvent { event: WindowEvent::Moved(_), .. } if !probing() => {
+                // Where the whole window would be with the picture above. Asked anew: the message may be older than the last change.
+                let at = app.window.outer_position().ok().map(|at| Point { x: at.x - app.cut.left - app.off.x, y: at.y - app.cut.top - app.off.y });
                 match app.mode { Mode::Player => app.settings.player_at = at, Mode::Widget => app.settings.widget_at = at, Mode::Browse => {} }
                 app.dirty = true;
                 false

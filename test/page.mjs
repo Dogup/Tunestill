@@ -11,6 +11,82 @@ async function check(name, run) {
   try { await run(); console.log("PASS ", name); } catch (e) { bad++; console.log("FAIL ", name, "\n   ", String(e.message).split("\n").slice(0, 14).join("\n    ")); }
 }
 
+await a.show({ ...player, settings: look("player", "light", { fade: true, glass: false, opacity: 60, folded: false }) }, 1);
+await check("the picture loses its colour as far as the song has come, and the line steps aside", async () => {
+  const [faded, picture] = await a.js("['#faded', '.picture'].map((s) => document.querySelector(s).getBoundingClientRect().width)");
+  assert.ok(Math.abs(faded / picture - 151 / 370) < 0.02, `${faded} of ${picture}`);
+  assert.equal(await a.js("getComputedStyle(document.getElementById('line-path')).opacity"), "0");
+  await a.mouse("mouseMoved", 210, 345); await pause(250);
+  assert.equal(await a.js("getComputedStyle(document.getElementById('line-path')).opacity"), "1", "it is there for whoever wants to jump");
+  await a.mouse("mouseMoved", 2, 2);
+});
+await check("the buttons for the looks and for the picture ask the app", async () => {
+  for (const id of ["#fade", "#glass", "#fold", "#layers", "#turn", "#pin"]) await a.click(id);
+  assert.deepEqual(await a.sent(), [{ cmd: "fade" }, { cmd: "glass" }, { cmd: "fold" }, { cmd: "layers" }, { cmd: "turn" }, { cmd: "pin" }]);
+});
+await check("the cards behind are as clear as the picture, and can be put away", async () => {
+  const clear = "[...document.querySelectorAll('.picture, .peek')].map((e) => getComputedStyle(e).opacity)";
+  await a.show({ settings: look("player", "light", { glass: true, opacity: 50 }), track: songs.time }, 1); await pause(300);
+  assert.deepEqual(await a.js(clear), ["0.5", "0.5", "0.5"]);
+  await a.apply({ settings: look("player", "light", { glass: true, opacity: 50, layers: false }), track: songs.time }); await pause(300);
+  assert.deepEqual((await a.js(clear)).sort(), ["0", "0", "0.5"]);
+});
+await check("with the look switched off the ordinary line is back", async () => {
+  await a.show({ settings: look("player", "light", { fade: false, glass: true, opacity: 60 }), track: songs.time }, 1);
+  assert.deepEqual(await a.js("[getComputedStyle(document.getElementById('line-path')).opacity, getComputedStyle(document.getElementById('faded')).display, getComputedStyle(document.querySelector('.picture')).opacity]"), ["1", "none", "0.6"]);
+});
+await check("folded, a strip of the picture stays and brings it back, and so does the deck", async () => {
+  await a.show({ settings: look("player", "light", { folded: true }), track: songs.time }, 1); await pause(400);
+  assert.equal(await a.js("document.querySelector('.front').getBoundingClientRect().height"), 152);
+  await a.sent();
+  assert.ok(await a.js("document.elementFromPoint(120, 330).closest('#unfold') !== null"), "the strip can be clicked anywhere along it");
+  await a.click("#unfold", 2);
+  assert.deepEqual((await a.sent())[0], { cmd: "fold" });
+  assert.equal((await a.sent()).length, 0);
+  await a.key("d");
+  assert.deepEqual(await a.sent(), [{ cmd: "fold" }]);
+  assert.equal(await isOpen(), false);
+  await a.apply({ settings: look("player"), track: songs.time });
+  assert.ok(await a.until("document.documentElement.dataset.deck === 'open'", 1500));
+});
+
+await check("the picture beside the panel shows the whole cover, on either side, and folds to a strip", async () => {
+  const box = (s) => a.js(`(() => { const r = document.querySelector("${s}").getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+  for (const [place, panel, faded, strip] of [["right", 20, 400 + 224 * 151 / 370, 408], ["left", 254, 30 + 224 * 151 / 370, 240]]) {
+    await a.show({ settings: look("player", "light", { place, beside: true }), track: songs.time }, 1);
+    assert.deepEqual(await box(".sheet"), [panel, 14, 380, 126], "the panel keeps its size");
+    const seen = await box(".front");
+    assert.deepEqual([seen[2] - 380, seen[3]], [224, 126]);
+    const [x, , w] = await box("#faded");
+    assert.ok(Math.abs(x + w - faded) < 2, `${place}: colour ends at ${x + w}, not ${faded}`);
+    await a.sent();
+    await a.key("d");
+    assert.deepEqual(await a.sent(), [{ cmd: "deck", open: true }], "the deck asks for room first");
+    await a.apply({ settings: look("player", "light", { place, beside: true, folded: true }), track: songs.time }); await pause(400);
+    assert.deepEqual(await box(".sheet"), [panel, 14, 380, 126], "folding does not move the panel");
+    assert.equal((await box(".front"))[2], 406);
+    assert.ok(await a.js(`document.elementFromPoint(${strip}, 100).closest("#unfold") !== null`));
+  }
+});
+
+const long = ["Neon", "Neon (Slowed and Reverb Mix)", "Neon Lights Over The Old Harbour In November", "Neon Lights Over The Old Harbour In November And The Long Way Home", "Gjpqy lights over the old harbour in november and the long way home again, complete concert with every encore we played that night"];
+await check("the name gets smaller with its length and the line under it never touches the buttons", async () => {
+  for (const mode of ["player", "widget"]) for (const liked of [null, true]) {
+    const sizes = [];
+    await a.show({ settings: look(mode), track: songs.time }, 1);
+    for (const title of long) {
+      await a.apply({ settings: look(mode), track: { ...songs.time, title, author: "Gypsy Jpqy", liked } });
+      await pause(60);
+      const [size, wide, under, gap, over] = await a.js(`(() => { const h = document.getElementById("title"), p = document.getElementById("author").getBoundingClientRect(), t = document.getElementById("toggle").getBoundingClientRect(), s = document.querySelector(".sheet").getBoundingClientRect();
+        return [parseFloat(getComputedStyle(h).fontSize), h.scrollWidth <= h.clientWidth, p.top - h.getBoundingClientRect().bottom, (${mode === "player"} ? t.top : s.bottom) - p.bottom, h.getBoundingClientRect().top - s.top]; })()`);
+      sizes.push(size);
+      assert.ok(wide && under >= -2.1 && gap >= 6 && over >= 5, `${mode} ${title}: ${JSON.stringify([size, wide, under, gap, over])}`);
+    }
+    assert.ok(sizes[0] > sizes.at(-1) && sizes.every((s, i) => !i || s <= sizes[i - 1]), sizes.join());
+    console.log("      ", mode, liked ? "with heart" : "", sizes.join(" "));
+  }
+});
+
 await a.show(player, 1);
 await check("the deck opens, shortcuts are off while typing, Esc closes it", async () => {
   await a.click(".peek.far", 1, 5);
@@ -54,19 +130,6 @@ await check("search, and forgetting what was played", async () => {
   await a.apply({ past: [] });
   assert.equal(await a.js("document.querySelectorAll('.sleeve').length"), 2);
   await a.key("Escape"); await a.apply({ past: deck.slice(2) });
-});
-await check("the scene of the moment takes the place of the still, and only for its own song", async () => {
-  const picture = (c) => a.js(`(() => { const x = document.createElement("canvas"); x.width = 320; x.height = 180; const g = x.getContext("2d"); g.fillStyle = "${c}"; g.fillRect(0, 0, 320, 180); g.fillStyle = "#fff"; g.fillRect(40, 40, 90, 90); return x.toDataURL("image/jpeg"); })()`);
-  const src = () => a.js("document.getElementById('still').src"), before = await src(), green = await picture("#2a8f4a"), blue = await picture("#2a4a8f"), black = await a.js(`(() => { const x = document.createElement("canvas"); x.width = 320; x.height = 180; x.getContext("2d").fillRect(0, 0, 320, 180); return x.toDataURL("image/jpeg"); })()`);
-  await a.apply({ scene: { id: "AAAAAAAAAAA", url: green } }); await pause(200);
-  assert.equal(await src(), before);
-  const id = await a.js("document.getElementById('still').src.split('/')[4]");
-  await a.apply({ scene: { id, url: green } }); await a.until(`document.getElementById('still').src === ${JSON.stringify(green)}`, 2000);
-  await a.apply({ scene: { id, url: black } }); await pause(250);
-  assert.equal(await src(), green, "a black moment is passed over");
-  await a.apply({ scene: { id, url: blue } }); await a.until(`document.getElementById('still').src === ${JSON.stringify(blue)}`, 2000);
-  await a.apply({ scene: { id, url: "" } }); await a.until(`document.getElementById('still').src === ${JSON.stringify(before)}`, 2000);
-  assert.equal(await src(), before);
 });
 await check("the volume lies under the time and reaches the edge", async () => {
   await a.show(player, 1);

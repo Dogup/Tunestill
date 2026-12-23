@@ -54,8 +54,6 @@ pub enum PageEvent {
     State(Box<Track>),
     /// Sent once for a long video that has chapters.
     Marks { id: String, marks: Vec<Mark> },
-    /// What the video shows now; an empty picture stands for the still.
-    Scene { id: String, picture: String },
     /// This video was opened from the real YouTube page while browsing.
     Picked { id: String },
 }
@@ -65,7 +63,6 @@ pub enum PageEvent {
 enum RawEvent {
     State(RawTrack),
     Marks { id: String, marks: Vec<Mark> },
-    Scene { id: String, picture: String },
     Picked { id: String },
 }
 
@@ -97,11 +94,6 @@ fn seconds(v: f64) -> f64 {
     if v.is_finite() { v.clamp(0.0, MAX_SECONDS) } else { 0.0 }
 }
 
-/// Empty, or a JPEG written into the address itself. Nothing that could be loaded from elsewhere.
-fn is_picture(p: &str) -> bool {
-    p.is_empty() || p.strip_prefix("data:image/jpeg;base64,").is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b)))
-}
-
 pub fn parse_page(from: &str, body: &str) -> Option<PageEvent> {
     let url = url::Url::parse(from).ok()?;
     if url.scheme() != "https" || url.host_str() != Some("www.youtube.com") || body.len() > 64 * 1024 {
@@ -114,7 +106,6 @@ pub fn parse_page(from: &str, body: &str) -> Option<PageEvent> {
             let ordered = marks.windows(2).all(|m| m[0].t < m[1].t);
             return (is_video_id(&id) && ordered).then_some(PageEvent::Marks { id, marks });
         }
-        RawEvent::Scene { id, picture } => return (is_video_id(&id) && is_picture(&picture)).then_some(PageEvent::Scene { id, picture }),
         RawEvent::State(raw) => raw,
     };
     if !is_video_id(&raw.id) {
@@ -164,6 +155,19 @@ pub enum UiCommand {
     Find { text: String },
     /// Clears the list of last songs.
     Forget,
+    /// Progress shown by the picture losing its colour.
+    Fade,
+    Glass,
+    /// Shows or hides the cards behind the picture.
+    Layers,
+    /// Puts the picture away or brings it back.
+    Fold,
+    /// Keeps what is shown now above all other windows, or no longer.
+    Pin,
+    /// Takes the picture to the next side of the panel.
+    Turn,
+    /// The deck needs the room above the panel, also when the picture lies beside it.
+    Deck { open: bool },
     Ready,
     Browse,
     Player,
@@ -227,13 +231,6 @@ mod tests {
 
     fn state(extra: &str) -> String {
         format!(r#"{{"type":"state","id":"iHzGIVI81H4","title":"Time (You And I)","author":"Khruangbin","t":151.2,"d":370,"playing":true,"volume":62{extra}}}"#)
-    }
-
-    #[test]
-    fn a_scene_is_only_ever_a_picture_written_out_in_full() {
-        let read = |picture: &str| parse_page(YT, &format!(r#"{{"type":"scene","id":"iHzGIVI81H4","picture":"{picture}"}}"#)).is_some();
-        assert!(read("") && read("data:image/jpeg;base64,/9j/4AAQ+w=="));
-        for bad in ["https://evil.example/a.jpg", "data:image/svg+xml;base64,AAAA", "data:image/jpeg;base64,", "data:image/jpeg;base64,AA') url(x"] { assert!(!read(bad), "{bad}"); }
     }
 
     #[test]

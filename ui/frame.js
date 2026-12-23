@@ -30,19 +30,6 @@ export function findBarsInBox(px, w, h) {
   return { left: b.left, right: b.right, top: (band + b.top * inside) / h, bottom: (band + b.bottom * inside) / h };
 }
 
-/** Average colours of a 16 x 9 grid, to compare pictures of any size by. */
-export function shrink(px, w, h) {
-  const sum = new Float64Array(16 * 9 * 3), n = new Uint32Array(16 * 9);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const cell = Math.floor((y * 9) / h) * 16 + Math.floor((x * 16) / w), i = (y * w + x) * 4;
-    n[cell]++;
-    for (let c = 0; c < 3; c++) sum[cell * 3 + c] += px[i + c];
-  }
-  return sum.map((v, i) => v / (n[Math.floor(i / 3)] || 1));
-}
-export const isDark = (tiny) => tiny.reduce((a, v) => a + v, 0) / tiny.length < 12;
-export const alike = (a, b) => a.reduce((d, v, i) => d + Math.abs(v - b[i]), 0) / a.length < 12;
-
 const channel = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
 export const luminance = ([r, g, b]) => 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 export const contrast = (a, b) => {
@@ -93,10 +80,10 @@ export function sleeveColour(px) {
   return c.map(Math.round);
 }
 
-/** Names to try for the middle still, sharpest first; the last two are the ordinary cover. */
-export const stillNames = ["maxres2", "sd2", "hq2", "mq2", "hqdefault_live", "hqdefault"];
+/** Names to try for the cover of the video, sharpest first. */
+export const stillNames = ["maxresdefault", "sddefault", "hqdefault", "mqdefault", "hqdefault_live"];
 /** Small ones for the cards of the open deck. */
-export const smallNames = ["mq2", "mqdefault"];
+export const smallNames = ["mqdefault"];
 export const inOldShape = (name) => /^(sd|hq)/.test(name);
 
 /** YouTube answers a missing picture with a grey 120 px placeholder. */

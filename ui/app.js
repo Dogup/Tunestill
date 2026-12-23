@@ -1,10 +1,10 @@
-import { findBars, findBarsInBox, inOldShape, shrink, isDark, alike, pickAccent, sleeveColour, stillNames, smallNames, isPlaceholder } from "./frame.js";
+import { findBars, findBarsInBox, inOldShape, pickAccent, sleeveColour, stillNames, smallNames, isPlaceholder } from "./frame.js";
 import { clock, tidyTitle, chapterAt } from "./format.js";
 
 const root = document.documentElement;
 const $ = (id) => document.getElementById(id);
 const send = (m) => window.ipc?.postMessage(JSON.stringify(m));
-const front = document.querySelector(".front"), words = document.querySelector(".words");
+const sheet = document.querySelector(".sheet"), words = document.querySelector(".words"), front = document.querySelector(".front");
 const peeks = [document.querySelector(".peek.near"), document.querySelector(".peek.far")];
 const inPlayer = () => root.dataset.mode === "player";
 
@@ -28,7 +28,7 @@ function load(url) {
   });
 }
 
-/** A picture with its black bars, its pixels and a tiny copy to compare it by. */
+/** A picture with its black bars and its pixels. */
 async function study(url, w, h, old = false) {
   const img = await load(url);
   const g = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true });
@@ -38,7 +38,7 @@ async function study(url, w, h, old = false) {
   const x = Math.round(bars.left * w), y = Math.round(bars.top * h), cw = Math.round((1 - bars.left - bars.right) * w), ch = Math.round((1 - bars.top - bars.bottom) * h);
   const pixels = g.getImageData(x, y, cw, ch).data;
   await img.decode().catch(() => {});
-  return { url, bars, pixels, tiny: shrink(pixels, cw, ch) };
+  return { url, bars, pixels };
 }
 
 /** The first of these pictures that exists. */
@@ -75,14 +75,14 @@ function put(img, s) {
 
 function paintAccent(s) {
   if (!s) { root.style.removeProperty("--accent"); return; }
-  const sheet = getComputedStyle(root).getPropertyValue("--sheet").trim();
-  const rgb = [1, 3, 5].map((i) => parseInt(sheet.slice(i, i + 2), 16));
+  const ground = getComputedStyle(root).getPropertyValue("--sheet").trim();
+  const rgb = [1, 3, 5].map((i) => parseInt(ground.slice(i, i + 2), 16));
   root.style.setProperty("--accent", `rgb(${pickAccent(s.pixels, rgb).join(" ")})`);
 }
 
 /** Restarts a movement, even when the last one is still going. */
 function move(el, ...names) {
-  el.classList.remove("next", "back", "first", "scene", "enter", "step", "fresh");
+  el.classList.remove("next", "back", "first", "enter", "step", "fresh");
   void el.offsetWidth;
   el.classList.add(...names);
 }
@@ -100,26 +100,6 @@ async function showSong(id) {
   onScreen = s;
   paintAccent(s);
   move(front, way);
-  showScene();
-}
-
-/** What the video shows now. It takes over softly; the song and its colour stay the same. */
-let scene = { id: null, url: "" };
-async function showScene() {
-  const { id, url } = scene;
-  if (!id || id !== shownId) return;
-  const cover = await still(id);
-  let s = cover;
-  if (url) {
-    try { s = await study(url, 320, 180); } catch { return; }
-    if (isDark(s.tiny)) return; // a cut to black says nothing
-    if (cover && alike(s.tiny, cover.tiny)) s = cover; // the same picture, only sharper
-  }
-  if (scene.url !== url || id !== shownId || !s || s === onScreen || (s !== cover && onScreen && alike(s.tiny, onScreen.tiny))) return;
-  put($("ghost"), onScreen);
-  put($("still"), s);
-  onScreen = s;
-  move(front, "scene");
 }
 
 const stacked = ["", ""];
@@ -142,7 +122,7 @@ function showStack(ids) {
 const radius = () => (root.dataset.mode === "widget" ? 15 : 18);
 
 function drawLine() {
-  const w = front.clientWidth, r = radius(), e = 1.5;
+  const w = sheet.clientWidth, r = radius(), e = 1.5;
   for (const id of ["line-path", "line-run"]) $(id).setAttribute("d", `M${e} ${r}A${r - e} ${r - e} 0 0 1 ${r} ${e}H${w - r}`);
   $("line").style.setProperty("--way", -(w - r));
   $("line-rail").setAttribute("d", `M${e} ${r}A${r - e} ${r - e} 0 0 1 ${r} ${e}H${w - r}A${r - e} ${r - e} 0 0 1 ${w - e} ${r}`);
@@ -150,7 +130,7 @@ function drawLine() {
 
 /** Small cuts in the line where the songs of a mix begin. */
 function drawMarks() {
-  const r = radius(), straight = front.clientWidth - 2 * r, d = track?.d || 0;
+  const r = radius(), straight = sheet.clientWidth - 2 * r, d = track?.d || 0;
   $("line").classList.toggle("cut", !!d && chapters().length > 1);
   $("line-marks").setAttribute("d", d ? chapters().slice(1).map((m) => `M${(r + (straight * m.t) / d).toFixed(1)} 0V3`).join("") : "");
 }
@@ -166,11 +146,14 @@ function seconds() {
 function drawTime(at = seconds()) {
   const d = track?.d || 0, part = d ? Math.min(1, at / d) : 0;
   const path = $("line-path");
-  const w = front.clientWidth, r = radius(), corner = (Math.PI / 2) * (r - 1.5), straight = w - 2 * r;
+  const w = sheet.clientWidth, r = radius(), corner = (Math.PI / 2) * (r - 1.5), straight = w - 2 * r;
   path.style.strokeDasharray = `${corner + straight * part} ${2 * w}`;
   path.style.visibility = part ? "visible" : "hidden"; // a round end would leave a speck at the start
   $("line-dot").setAttribute("cx", r + straight * part);
   $("line-dot").setAttribute("cy", 1.5);
+  // Beside the panel, 18 px of the picture lie behind its round corners.
+  const all = $("picture").clientWidth, under = root.dataset.place === "up" ? 0 : 18, from = root.dataset.place === "right" ? under : 0;
+  $("faded").style.setProperty("--part", `${Math.round((from + (all - under) * part) * 2) / 2}px`); // the same half pixel is not drawn again
   $("now").textContent = track?.live ? "Live" : clock(at);
   $("total").textContent = track?.live || !d ? "" : ` / ${clock(d)}`;
   if (!dragging) $("seek").value = Math.round(part * 1000);
@@ -219,12 +202,20 @@ function showWords() {
   document.querySelector(".side[data-cmd=next]").title = after ? `Next: ${tidyTitle(after, "").title}` : "Next";
 }
 
-/** A long name gets two smaller lines instead of being cut. */
+/** The name is as large as its length allows: one line while that stays easy to read, then two smaller ones. */
 function fit() {
-  const h = $("title");
+  const h = $("title"), [large, small, two, least] = root.dataset.mode === "widget" ? [15, 13, 12.5, 11.5] : [22, 16, 15, 13];
+  const set = (size) => { h.style.fontSize = `${size}px`; };
   h.classList.remove("long");
-  h.classList.toggle("long", h.scrollWidth > h.clientWidth);
+  let size = large;
+  set(size);
+  if (h.scrollWidth > h.clientWidth) size = Math.floor((large * h.clientWidth / h.scrollWidth) * 2) / 2;
+  for (set(size); size >= small && h.scrollWidth > h.clientWidth; set(size)) size -= 0.5;
+  if (size >= small) return;
+  h.classList.add("long");
+  for (set(size = two); size > least && h.scrollHeight > h.clientHeight; set(size)) size -= 0.5;
 }
+new ResizeObserver(() => { if (track?.id) fit(); }).observe(words);
 
 function render() {
   const has = !!track?.id;
@@ -331,7 +322,9 @@ function dealCards() {
 
 let wantsDeck = false;
 function openDeck(open) {
-  if (open && !inPlayer()) { wantsDeck = true; send({ cmd: "player" }); return; }
+  // It needs the room above the panel. Where the picture is folded away or lies beside, that has to be made first.
+  const aside = root.dataset.place !== "up";
+  if (open && (!inPlayer() || settings.folded || aside)) { wantsDeck = true; send(!inPlayer() ? { cmd: "player" } : aside ? { cmd: "deck", open } : { cmd: "fold" }); return; }
   wantsDeck = false;
   if (open === !!root.dataset.deck) return;
   if (open) {
@@ -341,6 +334,7 @@ function openDeck(open) {
   } else {
     delete root.dataset.deck;
     document.activeElement?.blur();
+    if (settings.beside) send({ cmd: "deck", open });
     $("words").value = "";
     dealt = "";
     seen.disconnect();
@@ -355,20 +349,21 @@ window.tunestill = {
   swap() { card.classList.add("swap"); setTimeout(() => card.classList.remove("swap"), 400); },
   apply(m) {
     if (m.past) past = m.past;
-    if (m.scene) { scene = m.scene; showScene(); }
     if (m.marks) marks = m.marks;
     if (m.settings) {
-      const before = root.dataset.mode + root.dataset.theme;
+      const before = root.dataset.mode + root.dataset.theme + root.dataset.place;
       settings = m.settings;
       root.dataset.mode = settings.mode;
       root.dataset.theme = settings.theme;
-      if (before !== settings.mode + settings.theme) {
+      root.dataset.place = settings.place ?? "up";
+      if (before !== settings.mode + settings.theme + root.dataset.place) {
         if (!inPlayer()) openDeck(false);
         drawLine();
         if (shownId) still(shownId).then(paintAccent);
         setTimeout(() => card.classList.remove("swap"), 60);
         if (wantsDeck && inPlayer()) setTimeout(() => openDeck(true), 120);
       }
+      showLooks();
     }
     if (m.note) {
       $("note").textContent = m.note;
@@ -387,11 +382,13 @@ window.tunestill = {
 };
 
 /* ---------- what the person does ---------- */
+let foldedAt = -Infinity;
 document.addEventListener("click", (e) => {
   const b = e.target.closest("[data-cmd], .sleeve");
   if (!b) return;
   if (b.song) { send({ cmd: "song", ...b.song }); openDeck(false); return; }
   const ours = { deck: () => openDeck(!root.dataset.deck), card: () => track?.next?.[0] && send({ cmd: "song", ...track.next[0] }) }[b.dataset.cmd];
+  if (b.dataset.cmd === "fold") foldedAt = performance.now();
   if (ours) ours(); else send({ cmd: b.dataset.cmd });
   if (e.detail && b.dataset.cmd !== "deck") b.blur();
 });
@@ -431,6 +428,7 @@ document.addEventListener("pointermove", (e) => {
   send({ cmd: "drag" });
 });
 document.addEventListener("dblclick", (e) => {
+  if (performance.now() - foldedAt < 700) return; // the second click fell on what had just moved there
   if (!e.target.closest("button, input, .deck")) send({ cmd: root.dataset.mode === "widget" ? "player" : "widget" });
 });
 
@@ -447,9 +445,35 @@ seek.addEventListener("pointermove", (e) => {
   const w = seek.clientWidth, x = Math.max(0, Math.min(w, e.offsetX));
   const tip = $("seek-tip"), t = (x / w) * (track?.d || 0), song = chapters()[chapterAt(chapters(), t)]?.title;
   tip.textContent = song ? `${clock(t)}  ${tidyTitle(song, "").title}` : clock(t);
-  const half = tip.offsetWidth / 2, all = front.clientWidth;
+  const half = tip.offsetWidth / 2, all = sheet.clientWidth;
   tip.style.left = `${Math.max(8, Math.min(all - 8 - 2 * half, radius() + x - half))}px`;
 });
+
+/** The two looks of the picture, and whether it is there at all. */
+function showLooks() {
+  const { fade = true, glass = false, folded = false, layers = true, pinned = false, opacity = 65 } = settings;
+  const away = folded && inPlayer();
+  if (away && root.dataset.deck) openDeck(false);
+  if (!away && root.dataset.folded && wantsDeck) setTimeout(() => openDeck(true), 300);
+  root.toggleAttribute("data-fade", fade);
+  root.toggleAttribute("data-glass", glass);
+  root.toggleAttribute("data-bare", !layers);
+  icon($("layers"), layers ? "layers" : "bare");
+  $("layers").title = layers ? "Hide the next songs behind the picture" : "Show the next songs behind the picture";
+  icon($("turn"), root.dataset.place);
+  $("turn").title = { up: "Picture to the right of the panel", right: "Picture to the left of the panel", left: "Picture above the panel" }[root.dataset.place];
+  icon($("pin"), pinned ? "pinned" : "pin");
+  $("pin").setAttribute("aria-pressed", pinned);
+  $("pin").title = `Always on top: ${pinned ? "on" : "off"}`;
+  if (away) root.dataset.folded = "yes"; else delete root.dataset.folded;
+  root.style.setProperty("--clear", opacity / 100);
+  for (const [id, on, name] of [["fade", fade, "Progress in black and white"], ["glass", glass, "Frosted glass"]]) {
+    $(id).setAttribute("aria-pressed", on);
+    $(id).title = `${name}: ${on ? "on" : "off"}`;
+  }
+  icon($("fold"), away ? "unfold" : "fold");
+  $("fold").title = away ? "Show the picture" : "Hide the picture";
+}
 
 let volumeTimer = 0;
 function setVolume(v) {
@@ -500,6 +524,7 @@ document.addEventListener("keydown", (e) => {
   if (f() !== false) e.preventDefault();
 });
 
+$("card").addEventListener("transitionend", (e) => { if (e.target === e.currentTarget) drawTime(); }); // folding changes the width beside the panel
 addEventListener("resize", () => { fit(); drawLine(); drawMarks(); drawTime(); });
 drawLine();
 drawTime();

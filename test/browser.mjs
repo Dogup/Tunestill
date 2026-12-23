@@ -57,7 +57,8 @@ export async function open() {
     apply: (m) => js(`tunestill.apply(${JSON.stringify(m)})`),
     /** A fresh page of the right size, showing this. */
     async show(message, scale = 2) {
-      const [width, height] = size[message.settings.mode];
+      const beside = message.settings.mode === "player" && (message.settings.place ?? "up") !== "up";
+      const [width, height] = beside ? [654, 170] : size[message.settings.mode];
       await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
       await mouse("mouseMoved", 1, 1);
       await call("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });

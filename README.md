@@ -1,10 +1,10 @@
 # Tunestill
 
-Tunestill is a small Windows player for YouTube music. It plays the sound, never the video: you see a still that changes with the video every 20 seconds. Minimise it and it becomes a widget on your desktop.
+Tunestill is a small Windows player for YouTube music. It plays the sound, never the video: you see the cover of the video. Minimise it and it becomes a widget on your desktop.
 
 [Download Tunestill for Windows](https://github.com/Dogup/Tunestill/releases/latest)
 
-![Tunestill playing a song, its open deck, and two desktop widgets](docs/tunestill.png)
+![Tunestill playing a song, its open deck, the picture beside the panel, and two desktop widgets](docs/tunestill.png)
 
 *The songs and artwork in this picture are made up.*
 
@@ -35,9 +35,14 @@ Press **Choose a song on YouTube** and click a video. The real YouTube page open
 | --- | --- |
 | Minimise, or double-click the picture | Switch to the desktop widget |
 | Drag the picture | Move the window |
+| The two buttons beside the title | Progress in black and white, and frosted glass. The menu has the opacity and blur under **Picture** |
+| The stack in the bar above the picture | Hide or show the cards of the next songs behind it |
+| The half-filled frame in that bar | Move the picture to the right of the panel, to the left, or back above it |
+| The pin in that bar | Keep Tunestill above all other windows |
+| The arrow in that bar | Hide the picture and keep only the panel. Click the strip that stays beside the panel to bring it back |
 | Point at Tunestill in the taskbar | Previous, play or pause, and next under the preview |
 | Mouse wheel | Volume |
-| Right-click | All options: repeat, shuffle, sleep timer, theme, widget position |
+| Right-click | All options: repeat, shuffle, sleep timer, theme, picture, widget position |
 | Space, ← →, ↑ ↓ | Play or pause, 10 seconds, volume |
 | N, P, M, R, L, D | Next, previous, mute, repeat, like, deck |
 
@@ -45,7 +50,7 @@ Closing the window hides Tunestill in the tray and the music goes on. To quit, r
 
 ## Privacy
 
-Tunestill has no server of its own and collects nothing. Your YouTube session, settings and the last 20 songs stay in `%LOCALAPPDATA%\Tunestill`. To remove everything, turn off start with Windows if you used it, quit Tunestill and delete that folder.
+Tunestill has no server of its own and collects nothing. Your YouTube session, settings and the last 20 songs stay in `%LOCALAPPDATA%\Tunestill`. When the music stops by itself, the time, the song and the reason are written to `breaks.txt` there; it is never sent anywhere. To remove everything, turn off start with Windows if you used it, quit Tunestill and delete that folder.
 
 ## Ad blocking and extensions
 
