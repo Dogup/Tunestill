@@ -6,7 +6,11 @@ Tunestill is a small Windows player for YouTube music. It plays the sound, never
 
 ![Tunestill playing a song, its open deck, the picture beside the panel, and two desktop widgets](docs/tunestill.png)
 
-*The songs and artwork in this picture are made up.*
+With frosted glass on, your desktop shines through the pictures:
+
+![The player in two layouts and a widget with frosted glass, an orange sun on the desktop glowing through the pictures](docs/frosted-glass.png)
+
+*Both pictures are put together from the real interface. The songs, the artwork and the desktop are made up, and the blur is drawn to look as Windows does it.*
 
 Extract the ZIP and run Tunestill.exe. Installation and administrator privileges are not required. The executable is unsigned and Windows may display a warning. Tunestill needs Windows 10 or 11 x64 with Microsoft Edge WebView2, which Windows 11 already has. It was tested on Windows 11 only.
 
