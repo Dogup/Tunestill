@@ -1,4 +1,5 @@
 import { findBars, findBarsInBox, inOldShape, pickAccent, sleeveColour, stillNames, smallNames, isPlaceholder } from "./frame.js";
+import { createDeck } from "./deck.js";
 import { clock, tidyTitle, chapterAt } from "./format.js";
 
 const root = document.documentElement;
@@ -54,8 +55,10 @@ function remember(size, get) {
   const known = new Map();
   return async (id) => {
     if (known.has(id)) return known.get(id);
-    const found = await get(id);
-    if (found) known.set(id, found);
+    const pending = get(id);
+    known.set(id, pending);
+    const found = await pending;
+    if (!found && known.get(id) === pending) known.delete(id);
     if (known.size > size) known.delete(known.keys().next().value);
     return found;
   };
@@ -135,7 +138,9 @@ function drawMarks() {
   $("line-marks").setAttribute("d", d ? chapters().slice(1).map((m) => `M${(r + (straight * m.t) / d).toFixed(1)} 0V3`).join("") : "");
 }
 
-const chapters = () => (track && marks.id === track.id ? marks.list : []);
+const chapters = () => (track && !track.live && !track.error && !track.ad && marks.id === track.id ? marks.list : []);
+let trackClock = false; // the rail and the picture always span the whole recording
+
 
 function seconds() {
   if (!track) return 0;
@@ -154,10 +159,20 @@ function drawTime(at = seconds()) {
   // Beside the panel, 18 px of the picture lie behind its round corners.
   const all = $("picture").clientWidth, under = root.dataset.place === "up" ? 0 : 18, from = root.dataset.place === "right" ? under : 0;
   $("faded").style.setProperty("--part", `${Math.round((from + (all - under) * part) * 2) / 2}px`); // the same half pixel is not drawn again
-  $("now").textContent = track?.live ? "Live" : clock(at);
-  $("total").textContent = track?.live || !d ? "" : ` / ${clock(d)}`;
+  const list = chapters(), i = chapterAt(list, at), start = list[i]?.t;
+  const end = list[i + 1]?.t ?? d;
+  const canSwitch = i >= 0 && end > start, local = trackClock && canSwitch;
+  $("now").textContent = track?.live ? "Live" : clock(local ? at - start : at);
+  $("total").textContent = track?.live || !d ? "" : ` / ${clock(local ? end - start : d)}`;
+  const digits = $("now").textContent.length + $("total").textContent.length + $("tracks").lastElementChild.textContent.length;
+  $("clock").parentNode.classList.toggle("compact", list.length > 0 && digits >= 21);
+  $("clock").disabled = !canSwitch;
+  $("clock").title = !canSwitch ? "" : local ? "Track time · Show full mix time" : "Mix time · Show track time";
+  $("clock").setAttribute("aria-pressed", String(local));
+  $("clock").setAttribute("aria-label", [canSwitch ? (local ? "Track time" : "Mix time") : "", $("now").textContent, $("total").textContent].join(" ").trim());
+  $("seek").disabled = !d || !!(track?.live || track?.ad || track?.error);
   if (!dragging) $("seek").value = Math.round(part * 1000);
-  $("seek").setAttribute("aria-valuetext", `${clock(at)}, toplam ${clock(d)}`);
+  $("seek").setAttribute("aria-valuetext", track?.live ? "Live" : `${clock(at)} of ${clock(d)}`);
 }
 
 let ticking = 0;
@@ -165,7 +180,7 @@ function tick() {
   clearTimeout(ticking);
   if (!track?.playing || document.hidden || root.dataset.mode === "browse") return;
   if (!dragging) drawTime();
-  if (chapterAt(chapters(), seconds()) !== chapter) { showWords(); fit(); move(words, "enter"); }
+  if (chapterAt(chapters(), seconds()) !== chapter) { showWords(); fit(); deck.current(chapter); move(words, "enter"); }
   ticking = setTimeout(tick, 1000);
 }
 document.addEventListener("visibilitychange", tick);
@@ -188,17 +203,22 @@ function showWords() {
   const w = names(), list = chapters(), wide = root.dataset.mode !== "widget";
   const what = w.title || (settings.waking || track.stuck ? "Opening" : "Untitled video");
   $("title").textContent = what;
-  $("title").title = track.title;
+  $("title").title = list[chapter]?.title || track.title;
   const waiting = settings.waking || (track.stuck && track.t < 1) ? "Starting" : "Waiting for the internet";
   $("author").textContent = track.error ? track.reason || "YouTube could not play this"
     : track.ad ? "Skipping an ad" : root.dataset.state === "wait" ? waiting
     : [w.author, wide && w.remark].filter(Boolean).join(" · ");
-  $("author").title = track.error ? track.reason : "";
+  $("author").title = $("author").textContent;
   $("bar-title").textContent = `Playing: ${what}`;
   const [number, name] = list.length ? [`${chapter + 1} / ${list.length}`, "chapters"] : track.list?.count ? [`${track.list.index} / ${track.list.count}`, track.list.title] : ["", ""];
   $("place").firstElementChild.textContent = number;
   $("place").lastElementChild.textContent = name;
+  $("tracks").hidden = !list.length;
+  $("tracks").lastElementChild.textContent = chapter < 0 ? list.length : `${chapter + 1}/${list.length}`;
+  $("tracks").setAttribute("aria-label", chapter < 0 ? "Show tracks" : `Show tracks, ${chapter + 1} of ${list.length}`);
   const after = list[chapter + 1]?.title ?? track.next?.[0]?.title;
+  peeks[0].title = track.next?.[0]?.title ? "Play video: " + track.next[0].title : "Next video";
+  peeks[1].title = "Open the deck";
   document.querySelector(".side[data-cmd=next]").title = after ? `Next: ${tidyTitle(after, "").title}` : "Next";
 }
 
@@ -221,7 +241,9 @@ function render() {
   const has = !!track?.id;
   root.dataset.state = !has ? "empty" : track.error ? "error" : settings.waking || (track.stuck && track.playing) ? "wait" : "ready";
   if (!has) {
-    $("author").textContent = root.dataset.mode === "widget" ? "Choose on YouTube" : "Open YouTube or drop a link here";
+    if (root.dataset.deck) dealCards();
+    $("title").textContent = "Tunestill";
+    $("author").textContent = root.dataset.mode === "widget" ? "Choose on YouTube" : "Paste a YouTube link or drop one here";
     $("bar-title").textContent = "Click a video to play it in Tunestill";
     return;
   }
@@ -234,9 +256,11 @@ function render() {
   like.classList.toggle("on", track.liked === true);
   like.title = track.liked ? "Remove like" : "Like";
   $("on-repeat").hidden = !track.repeat;
+  $("on-repeat").title = chapters().length ? "This mix repeats" : "This song repeats";
   $("on-sleep").hidden = settings.sleep === null || settings.sleep === undefined;
-  $("on-sleep").lastElementChild.textContent = settings.sleep === "song" ? "after this song" : `${settings.sleep} min`;
-  $("on-sleep").title = settings.sleep === "song" ? "Music stops when this song ends" : `Music stops in ${settings.sleep} ${settings.sleep === 1 ? "minute" : "minutes"}`;
+  const endOf = chapters().length ? "this mix" : "this song";
+  $("on-sleep").lastElementChild.textContent = settings.sleep === "song" ? "after " + endOf : `${settings.sleep} min`;
+  $("on-sleep").title = settings.sleep === "song" ? "Music stops after " + endOf : `Music stops in ${settings.sleep} ${settings.sleep === 1 ? "minute" : "minutes"}`;
   const silent = track.muted || track.volume === 0;
   icon($("mute"), silent ? "muted" : "sound");
   $("mute").title = silent ? "Unmute" : "Mute";
@@ -269,57 +293,11 @@ function showLevel() {
 }
 
 /* ---------- the deck ---------- */
-const seen = new IntersectionObserver((rows) => {
-  for (const { isIntersecting, target } of rows) {
-    if (!isIntersecting) continue;
-    seen.unobserve(target);
-    small(target.song.id).then((s) => { if (s) { put(target.firstElementChild, s); target.style.setProperty("--c", s.colour); } });
-  }
-}, { root: $("cards"), rootMargin: "80px" });
+const deck = createDeck(small, put);
+function dealCards() { deck.show(track, chapters(), chapter, past); }
 
-const make = (tag, text) => Object.assign(document.createElement(tag), { textContent: text ?? "" });
-let dealt = "";
-function dealCards() {
-  const next = track?.next ?? [], here = new Set([track?.id, ...next.map((s) => s.id)]), before = past.filter((s) => !here.has(s.id));
-  const key = JSON.stringify([next, before]);
-  if (key === dealt) return;
-  const again = !!dealt; // only the first hand is dealt with a movement
-  dealt = key;
-  let i = 0;
-  const sleeve = (song) => {
-    const b = make("button"), w = tidyTitle(song.title, song.author), text = make("div");
-    b.className = "sleeve";
-    b.song = song;
-    b.title = song.title;
-    b.style.setProperty("--i", Math.min(i++, 7));
-    if (again) b.style.animation = "none";
-    const img = make("img");
-    img.alt = "";
-    img.crossOrigin = "anonymous";
-    text.append(make("b", w.title || "Next song"), make("i", [w.author, w.remark].filter(Boolean).join(" · ")));
-    b.append(img, text);
-    seen.observe(b);
-    return b;
-  };
-  const part = (name, songs) => {
-    if (!songs.length) return [];
-    const box = make("section");
-    box.append(make("h2", name), ...songs.map(sleeve));
-    return [box];
-  };
-  const mine = part("Recently played", before);
-  if (mine.length) {
-    const clear = make("button", "Clear");
-    clear.dataset.cmd = "forget";
-    clear.title = "Forget the recently played songs";
-    mine[0].firstElementChild.append(clear);
-  }
-  const all = [...part(track?.list ? "Up next" : "Up next and suggested", next), ...mine];
-  const at = $("cards").scrollTop;
-  $("cards").replaceChildren(...(all.length ? all : [make("p", "The songs you play will collect here.")]));
-  $("cards").scrollTop = again ? at : 0;
-}
-
+let keyboard = false;
+document.addEventListener("pointerdown", () => { keyboard = false; });
 let wantsDeck = false;
 function openDeck(open) {
   // It needs the room above the panel. Where the picture is folded away or lies beside, that has to be made first.
@@ -327,18 +305,19 @@ function openDeck(open) {
   if (open && (!inPlayer() || settings.folded || aside)) { wantsDeck = true; send(!inPlayer() ? { cmd: "player" } : aside ? { cmd: "deck", open } : { cmd: "fold" }); return; }
   wantsDeck = false;
   if (open === !!root.dataset.deck) return;
+  $("tracks").setAttribute("aria-expanded", String(open));
   if (open) {
     root.dataset.deck = "open";
+    $("deck").inert = false;
     dealCards();
     $("words").focus({ preventScroll: true });
   } else {
     delete root.dataset.deck;
     document.activeElement?.blur();
     if (settings.beside) send({ cmd: "deck", open });
-    $("words").value = "";
-    dealt = "";
-    seen.disconnect();
-    setTimeout(() => { if (!root.dataset.deck) $("cards").replaceChildren(); }, 200); // its pictures are given back
+    $("deck").inert = true;
+    deck.close();
+    if (inPlayer() && keyboard) (track?.id ? $("toggle") : document.querySelector(".choose")).focus({ preventScroll: true });
   }
 }
 
@@ -359,7 +338,7 @@ window.tunestill = {
       if (before !== settings.mode + settings.theme + root.dataset.place) {
         if (!inPlayer()) openDeck(false);
         drawLine();
-        if (shownId) still(shownId).then(paintAccent);
+        if (onScreen) paintAccent(onScreen);
         setTimeout(() => card.classList.remove("swap"), 60);
         if (wantsDeck && inPlayer()) setTimeout(() => openDeck(true), 120);
       }
@@ -372,6 +351,7 @@ window.tunestill = {
       noteTimer = setTimeout(() => $("note").classList.remove("show"), 3500);
     }
     if (m.track) {
+      if (track?.id !== m.track.id) { dragging = false; trackClock = false; }
       const turned = track?.id === m.track.id && track.muted !== m.track.muted;
       track = m.track;
       heardAt = performance.now();
@@ -384,9 +364,20 @@ window.tunestill = {
 /* ---------- what the person does ---------- */
 let foldedAt = -Infinity;
 document.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-cmd], .sleeve");
+  const b = e.target.closest("[data-cmd], .sleeve, [data-chapter], [data-resume]");
   if (!b) return;
-  if (b.song) { send({ cmd: "song", ...b.song }); openDeck(false); return; }
+  if (b.dataset.chapter !== undefined) {
+    const mark = chapters()[b.dataset.chapter];
+    if (mark) { seekTo(mark.t); openDeck(false); }
+    return;
+  }
+  if (b.dataset.resume) { send({ cmd: "resume", id: b.dataset.resume }); openDeck(false); return; }
+  if (b.song) {
+    const { id, title, author, list } = b.song;
+    send({ cmd: "song", id, title, author, list });
+    openDeck(false);
+    return;
+  }
   const ours = { deck: () => openDeck(!root.dataset.deck), card: () => track?.next?.[0] && send({ cmd: "song", ...track.next[0] }) }[b.dataset.cmd];
   if (b.dataset.cmd === "fold") foldedAt = performance.now();
   if (ours) ours(); else send({ cmd: b.dataset.cmd });
@@ -433,13 +424,25 @@ document.addEventListener("dblclick", (e) => {
 });
 
 const seek = $("seek");
+$("tracks").addEventListener("click", () => root.dataset.deck ? deck.locate() : openDeck(true));
+$("clock").addEventListener("click", () => { trackClock = !trackClock; drawTime(); });
+
+function seekTo(t) {
+  if (!track) return;
+  track.t = t;
+  heardAt = performance.now();
+  showWords();
+  fit();
+  drawTime(t);
+  deck.current(chapter);
+  send({ cmd: "seek", t });
+}
 const wanted = () => (seek.value / 1000) * (track?.d || 0);
 seek.addEventListener("input", () => { dragging = true; drawTime(wanted()); });
 seek.addEventListener("change", () => {
   const t = wanted();
   dragging = false;
-  if (track) { track.t = t; heardAt = performance.now(); }
-  send({ cmd: "seek", t });
+  seekTo(t);
 });
 seek.addEventListener("pointermove", (e) => {
   const w = seek.clientWidth, x = Math.max(0, Math.min(w, e.offsetX));
@@ -495,22 +498,25 @@ document.addEventListener("wheel", (e) => {
   if (by) setVolume((track.muted ? 0 : track.volume) + by);
 }, { passive: true });
 
-/** Up and down walk through the open deck. */
-function walk(by) {
-  const rows = [$("words"), ...document.querySelectorAll(".sleeve")], i = rows.indexOf(document.activeElement);
-  rows[Math.max(0, Math.min(rows.length - 1, i + by))].focus();
-}
-
 document.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "f" && root.dataset.mode !== "browse") {
+    e.preventDefault();
+    keyboard = true;
+    if (root.dataset.deck) $("words").select(); else openDeck(true);
+    return;
+  }
   if (e.ctrlKey || e.altKey || e.metaKey) return;
   const inButton = e.target.closest?.("button"), inRange = e.target.closest?.("input[type=range]"), typing = e.target.closest?.("input[type=text]");
   const inDeck = {
-    Escape: () => openDeck(false), ArrowDown: () => walk(1), ArrowUp: () => walk(-1),
+    Escape: () => openDeck(false), ArrowDown: () => deck.walk(1), ArrowUp: () => deck.walk(-1),
   };
-  if (root.dataset.deck && inDeck[e.key]) { inDeck[e.key](); e.preventDefault(); return; }
+  if (e.isComposing) return;
+  keyboard = true;
+  if (root.dataset.deck && (e.key === "Escape" || !inRange) && inDeck[e.key]) { inDeck[e.key](); e.preventDefault(); return; }
   if (typing) return;
+  if (inButton && e.key === " " && inButton.matches(":focus-visible")) return;
   const keys = {
-    " ": () => !inButton && send({ cmd: "toggle" }),
+    " ": () => send({ cmd: "toggle" }),
     ArrowLeft: () => send({ cmd: "skip", by: -10 }),
     ArrowRight: () => send({ cmd: "skip", by: 10 }),
     ArrowUp: () => setVolume(+$("volume").value + 5),

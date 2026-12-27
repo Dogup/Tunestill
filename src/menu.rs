@@ -79,7 +79,7 @@ fn build(f: &Facts) -> muda::Result<Menu> {
     menu.append(&line())?;
     menu.append(&item("skip:-10", "Back 10 seconds\t\u{2190}", song))?;
     menu.append(&item("skip:10", "Forward 10 seconds\t\u{2192}", song))?;
-    menu.append(&tick("repeat", "Repeat this song\tR", song, f.track.is_some_and(|t| t.repeat)))?;
+    menu.append(&tick("repeat", if f.mix { "Repeat this mix\tR" } else { "Repeat this song\tR" }, song, f.track.is_some_and(|t| t.repeat)))?;
     menu.append(&tick("shuffle", "Shuffle the list", in_list, f.track.is_some_and(|t| t.shuffle)))?;
     menu.append(&item("copy", "Copy song link", song))?;
     menu.append(&sleep)?;

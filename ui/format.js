@@ -20,4 +20,10 @@ export function tidyTitle(title, author) {
 }
 
 /** The chapter of a mix that is playing at this second, or -1. */
-export const chapterAt = (marks, t) => marks.findLastIndex((m) => m.t <= t + 0.5);
+export const chapterAt = (marks, t) => marks.findLastIndex((m) => m.t <= t);
+
+/** Fold accents, dotted and dotless I, and punctuation on either side of a search. */
+export function searchWords(text) {
+  return text.normalize("NFD").toLowerCase().replace(/\p{M}/gu, "").replace(/ı/g, "i")
+    .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { open, songs, deck, chapters, look, pause } from "./browser.mjs";
 
-const a = await open();
+const a = await open({ offline: true });
 const player = { settings: look("player"), track: songs.time, past: deck.slice(2) }, widget = { ...player, settings: look("widget") };
 const text = (s) => a.js(`document.querySelector(${JSON.stringify(s)}).textContent.trim()`);
 const isOpen = () => a.js("document.documentElement.dataset.deck === 'open'");
@@ -213,6 +213,137 @@ await check("asking for the deck on the widget opens the player with the deck", 
   assert.ok(await a.until("document.documentElement.dataset.deck === 'open'", 1000));
   await a.apply({ settings: look("widget"), track: songs.time });
   assert.equal(await isOpen(), false);
+});
+const pausedMix = { settings: look("player"), track: { ...songs.mix, t: 980, playing: false }, marks: chapters, past: deck.slice(3) };
+await check("a mix opens at the current song, a chapter seeks without resuming", async () => {
+  await a.show(pausedMix, 1);
+  await a.key("d");
+  assert.equal(await a.js("document.querySelectorAll('[data-chapter]').length"), 10);
+  assert.equal(await text("[aria-current=true] b"), "Lunar Eclipse");
+  assert.ok(await a.js("document.querySelector('[aria-current=true]').getBoundingClientRect().bottom < document.querySelector('.sheet').getBoundingClientRect().top"));
+  await a.click('[data-chapter="6"]');
+  assert.deepEqual(await a.sent(), [{ cmd: "seek", t: 1290 }]);
+  assert.equal(await isOpen(), false);
+  assert.equal(await text("#title"), "5:32pm");
+});
+await check("local search folds Turkish letters, excludes Clear and still offers YouTube", async () => {
+  await a.show(pausedMix, 1);
+  await a.click("#tracks");
+  await a.call("Input.insertText", { text: "baris manco" });
+  assert.deepEqual(await a.js("[...document.querySelectorAll('.sleeve b')].map(b=>b.textContent)"), ["Dönence", "Gülpembe", "Sarı Çizmeli Mehmet Ağa"]);
+  assert.equal(await a.js("!!document.querySelector('[data-cmd=forget]')"), false);
+  assert.deepEqual(await a.sent(), []);
+  await a.key("ArrowDown");
+  await a.key("Enter");
+  assert.deepEqual(await a.sent(), [{ cmd: "song", ...deck[3] }]);
+  await a.key("d");
+  await a.call("Input.insertText", { text: "lunar" });
+  assert.equal(await text("[data-chapter] b"), "Lunar Eclipse");
+  await a.key("Enter");
+  assert.deepEqual(await a.sent(), [{ cmd: "find", text: "lunar" }]);
+  await a.key("d");
+  await a.call("Input.insertText", { text: "nowhere to be found" });
+  assert.equal(await text("#cards p b"), "No matches in the deck");
+  await a.click("#online");
+  assert.deepEqual(await a.sent(), [{ cmd: "find", text: "nowhere to be found" }]);
+});
+await check("the mix clock switches without moving the rail or losing the total", async () => {
+  await a.show(pausedMix, 1);
+  const rail = () => a.js("document.getElementById('seek').value");
+  const before = await rail();
+  assert.equal(await text("#now"), "16:20");
+  await a.click("#clock");
+  assert.deepEqual([await text("#now"), await text("#total"), await rail()], ["1:15", "/ 6:25", before]);
+  await a.apply({ track: { ...pausedMix.track, t: 3000 } });
+  assert.deepEqual([await text("#now"), await text("#total")], ["2:30", "/ 13:44"]);
+  await a.apply({ track: songs.long });
+  assert.equal(await a.js("document.getElementById('tracks').hidden"), true);
+  assert.equal(await text("#now"), "2:55");
+  assert.deepEqual(await a.sent(), []);
+});
+await check("the deck follows a boundary without stealing focus or moving a list being read", async () => {
+  await a.show(pausedMix, 1);
+  await a.key("d");
+  await a.key("ArrowDown");
+  await a.key("ArrowUp");
+  const reading = () => a.js("[document.activeElement.dataset.chapter, document.getElementById('cards').scrollTop]");
+  const at = await reading();
+  assert.equal(at[0], "4");
+  await a.apply({ track: { ...pausedMix.track, t: 1290, next: [] } });
+  assert.deepEqual(await reading(), at);
+  assert.equal(await text("[aria-current=true] b"), "5:32pm");
+  await a.key("Enter");
+  assert.deepEqual(await a.sent(), [{ cmd: "seek", t: 560 }]);
+});
+await check("an early list belongs only to its mix and the first chapter seeks to zero", async () => {
+  await a.show(player, 1);
+  await a.key("d");
+  await a.apply({ marks: chapters });
+  assert.equal(await a.js("document.querySelector('[data-chapter]') === null"), true);
+  await a.apply({ track: { ...pausedMix.track, t: 6 } });
+  await a.click('[data-chapter="0"]');
+  assert.deepEqual(await a.sent(), [{ cmd: "seek", t: 0 }]);
+  await a.apply({ track: { ...pausedMix.track, live: true } });
+  assert.ok(await a.js("document.getElementById('tracks').hidden && document.getElementById('seek').disabled"));
+});
+await check("returning to a recording is separate from starting it again", async () => {
+  await a.show({ ...pausedMix, past: [{ ...deck[3], resume: 1234 }] }, 1);
+  await a.key("d");
+  await a.click("#switch-list");
+  assert.equal(await text(".resume"), "20:34");
+  await a.click(".resume");
+  assert.deepEqual(await a.sent(), [{ cmd: "resume", id: deck[3].id }]);
+  await a.key("d");
+  await a.click("#switch-list");
+  await a.click("#cards > section:last-child .sleeve");
+  assert.deepEqual(await a.sent(), [{ cmd: "song", ...deck[3] }]);
+  await a.key("d");
+  await a.click("#switch-list");
+  await a.apply({ past: [] });
+  assert.equal(await a.js("!!document.querySelector('.resume')"), false);
+});
+await check("the first screen can search, and late history arrives even without a song", async () => {
+  await a.show({ settings: look("player"), track: null }, 1);
+  await a.click(".start .search");
+  assert.equal(await isOpen(), true);
+  assert.equal(await text("#cards p b"), "Your deck is empty");
+  await a.apply({ past: [deck[3]] });
+  assert.equal(await text(".sleeve b"), "Dönence");
+  await a.key("Escape");
+  assert.ok(await a.js("document.activeElement.matches('.choose')"));
+});
+await check("two timers, three-digit track numbers and long clocks fit without covering the tools", async () => {
+  const list = Array.from({ length: 200 }, (_, i) => ({ t: i * 3000, title: "İstanbul'da Akşam · " + i }));
+  await a.show({ settings: look("player", "light", { sleep: "song" }), track: { ...pausedMix.track, repeat: true, d: 600000, t: 599999 }, marks: { id: chapters.id, list } }, 1.25);
+  await a.mouse("mouseMoved", 150, 140);
+  const bounds = await a.js(`(() => {
+    const box = (s) => document.querySelector(s).getBoundingClientRect();
+    return [box("#tracks").right, box(".sheet").right, box("#states").top, box(".tools").bottom, box("#tracks").left - box("#clock").right];
+  })()`);
+  assert.ok(bounds[0] < bounds[1] && bounds[2] >= bounds[3] && bounds[4] >= -1, JSON.stringify(bounds));
+  await a.click("#tracks");
+  assert.equal(await text("[aria-current=true] b"), "İstanbul'da Akşam · 199");
+  assert.ok(await a.js("document.querySelector('[aria-current=true]').getBoundingClientRect().bottom <= document.querySelector('.sheet').getBoundingClientRect().top"));
+});
+await check("the last sleeve can be reached without touching the time line", async () => {
+  await a.show(player, 1);
+  await a.key("d");
+  for (let i = 0; i < deck.length; i++) await a.key("ArrowDown");
+  const bottom = await a.js("document.activeElement.getBoundingClientRect().bottom <= document.getElementById('seek').getBoundingClientRect().top");
+  assert.ok(bottom, "all of the sleeve is above the line");
+  await a.key("Enter");
+  assert.deepEqual(await a.sent(), [{ cmd: "song", ...deck.at(-1) }]);
+});
+await check("Clear remains available when every recent song is already visible", async () => {
+  const track = { ...songs.time, next: [deck[0]] };
+  await a.show({ settings: look("player"), track, past: [songs.time, { ...deck[0], resume: 1234 }] }, 1);
+  await a.key("d");
+  assert.equal(await a.js("document.querySelectorAll('.sleeve').length"), 1);
+  assert.equal(await text(".resume"), "20:34");
+  await a.click("[data-cmd=forget]");
+  assert.deepEqual(await a.sent(), [{ cmd: "forget" }]);
+  await a.apply({ past: [] });
+  assert.equal(await a.js("document.querySelectorAll('.resume,[data-cmd=forget]').length"), 0);
 });
 await check("the console is clean", async () => assert.deepEqual(a.errors, []));
 console.log(bad ? `${bad} failed` : "all passed");

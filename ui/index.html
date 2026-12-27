@@ -17,6 +17,9 @@
   <symbol id="i-muted" viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500z" class="f"/><path d="M16 9.500l5 5M21 9.500l-5 5"/></symbol>
   <symbol id="i-like" viewBox="0 0 24 24"><path d="M12 19.500S4.500 15 4.500 9.600A3.900 3.900 0 0 1 12 8a3.900 3.900 0 0 1 7.500 1.600c0 5.400-7.500 9.900-7.500 9.900z"/></symbol>
   <symbol id="i-page" viewBox="0 0 24 24"><rect x="3.500" y="5.500" width="17" height="13" rx="3.500"/><path d="M10 9.200v5.600l4.800-2.800z" class="f"/></symbol>
+  <symbol id="i-tracks" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4 6h.5M4 12h.5M4 18h.5" stroke-width="2"/></symbol>
+  <symbol id="i-current" viewBox="0 0 24 24"><path d="M4 10v4m5-10v16m6-13v10m5-8v6" stroke-width="2.5"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 5 5"/></symbol>
   <symbol id="i-deck" viewBox="0 0 24 24"><rect x="4" y="11" width="16" height="8.500" rx="2.500"/><path d="M6 7.700h12M8.500 4.500h7"/></symbol>
   <symbol id="i-repeat" viewBox="0 0 24 24"><path d="M5 11.500V10a3.500 3.500 0 0 1 3.500-3.500H18M15.500 3.800L18.200 6.500l-2.700 2.700M19 12.500V14a3.500 3.500 0 0 1-3.500 3.500H6M8.500 20.200l-2.700-2.700 2.700-2.700"/></symbol>
   <symbol id="i-moon" viewBox="0 0 24 24"><path d="M19 14.200A7.600 7.600 0 1 1 9.800 5a6.100 6.100 0 0 0 9.200 9.200z"/></symbol>
@@ -42,7 +45,35 @@
   <button class="peek far" data-cmd="deck" tabindex="-1" aria-hidden="true"><img alt="" crossorigin="anonymous"></button>
   <button class="peek near" data-cmd="card" tabindex="-1" aria-hidden="true"><img alt="" crossorigin="anonymous"></button>
   <section class="front">
-    <div class="picture" id="picture"><img id="still" alt="" crossorigin="anonymous"><img id="ghost" alt="" crossorigin="anonymous"><i id="faded"></i><button class="blank" data-cmd="browse" tabindex="-1" aria-hidden="true"><svg><use href="#i-play"/></svg></button></div>
+    <div class="picture" id="picture">
+      <!-- The same still fills the first sleeve and stands in for an unreachable cover. -->
+      <svg class="harbour" aria-hidden="true" viewBox="0 0 380 314" preserveAspectRatio="xMidYMid slice" stroke="none">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#151c35"/><stop offset=".45" stop-color="#693752"/><stop offset=".8" stop-color="#dc5843"/><stop offset="1" stop-color="#ffae64"/></linearGradient>
+          <linearGradient id="bay" x2="0" y2="1"><stop stop-color="#a84949"/><stop offset="1" stop-color="#181b33"/></linearGradient>
+        </defs>
+        <path fill="url(#sky)" d="M0 0h380v204H0z"/>
+        <g fill="#fff0cb">
+          <circle cx="76" cy="66" r="1.3"/><circle cx="300" cy="78" r="1"/><circle cx="265" cy="41" r=".8"/>
+          <circle cx="161" cy="52" r=".8"/><circle cx="132" cy="88" r="1"/><circle cx="55" cy="99" r=".8"/>
+          <circle cx="337" cy="62" r=".8"/><circle cx="228" cy="65" r="1"/><circle cx="190" cy="146" r="42" id="sun"/>
+        </g>
+        <path fill="#993c50" d="M0 112Q48 114 114 165T243 169Q303 137 380 137v75H0Z"/>
+        <path fill="#592948" d="M0 154q42-17 116 13t136 18q58-6 128-41v60H0Z"/>
+        <path fill="#2f1e39" d="M0 156q77 1 137 40h130q59-30 113-21v32H0Z"/>
+        <path fill="url(#bay)" d="M0 197h380v117H0z"/>
+        <g fill="none" stroke="#ffdc95" stroke-width="1.6">
+          <path d="M183 200h12m-18 4h22m-17 4h25m-36 4h25m-16 5h23m-29 4h18m-24 5h39m-20 5h26m-50 4h31m-13 6h19m-34 7h41m-16 6h25" opacity=".85"/>
+          <path d="M152 228h12m38 10h19m-81 4h22m-7 12h29m-35 7h58m-19 6h35m-68 4h36m-12 8h32m-20 8h40m-89 2h30" opacity=".48"/>
+        </g>
+        <path fill="#1c1a2f" d="M0 208q80 4 121 26Q49 232 0 257zm380 14q-90 24-135 69h135z"/>
+        <path stroke="#261b31" stroke-width="2" d="M254 113q6-3 11 2q1-6 8-8m-3-9q5-1 8 2q3-5 7-5M103 121q5-1 8 4q3-5 9-4"/>
+        <path fill="#231b34" d="M67 185l3-33h7l3 33zm1-36h11v3H68zm1-7 4.5-5 4.5 5z"/>
+        <path fill="#ffe19e" d="M70 144h7v4h-7z"/>
+      </svg>
+      <img id="still" alt="" crossorigin="anonymous"><img id="ghost" alt="" crossorigin="anonymous"><i id="faded"></i>
+      <button class="blank" data-cmd="browse" tabindex="-1" aria-hidden="true"><svg><use href="#i-play"/></svg></button>
+    </div>
     <button id="unfold" data-cmd="fold" title="Show the picture"><svg viewBox="0 0 24 10"><path d="M7 7.500l5-5 5 5"/></svg></button>
     <div class="chips">
       <div class="chip" id="states"><span id="on-repeat" title="This song repeats"><svg><use href="#i-repeat"/></svg></span><span id="on-sleep" title="Sleep timer"><svg><use href="#i-moon"/></svg><b></b></span></div>
@@ -61,11 +92,20 @@
       <button data-cmd="hide" class="only-player" title="Hide in the tray, the music goes on"><svg><use href="#i-close"/></svg></button>
     </div>
     <div id="level" aria-hidden="true"><svg><use href="#i-sound"/></svg><i></i><b></b></div>
-    <section class="deck" id="deck" aria-label="Deste">
+    <section class="deck" id="deck" aria-label="Deck" inert>
       <form id="find" autocomplete="off">
-        <input type="text" id="words" maxlength="200" spellcheck="false" placeholder="Search YouTube or paste a link" aria-label="Search YouTube or paste a link">
+        <div class="query">
+          <svg aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="text" id="words" maxlength="200" spellcheck="false" placeholder="Find a song or paste a link" aria-label="Filter the deck or press Enter to search YouTube">
+          <button id="online" type="submit" title="Search YouTube (Enter)" hidden>YouTube<svg viewBox="0 0 16 16"><path d="M3 8h10M8 3l5 5-5 5"/></svg></button>
+        </div>
         <button type="button" data-cmd="deck" title="Close the deck"><svg><use href="#i-close"/></svg></button>
       </form>
+      <div id="mix" hidden>
+        <img alt="" crossorigin="anonymous" id="mix-art">
+        <div><b id="mix-name"></b><span id="mix-count"></span></div>
+        <button type="button" id="switch-list" aria-controls="cards"><svg><use href="#i-deck"/></svg><span></span></button>
+      </div>
       <div id="cards"></div>
     </section>
     <div class="sheet">
@@ -73,8 +113,8 @@
       <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="Position">
       <output id="seek-tip"></output>
       <div class="words">
-        <h1 id="title">No song chosen</h1>
-        <p id="author">Open YouTube or drop a link here</p>
+        <h1 id="title">Tunestill</h1>
+        <p id="author">Paste a YouTube link or drop one here</p>
       </div>
       <div class="looks">
         <button id="like" class="quiet" data-cmd="like" title="Like"><svg><use href="#i-like"/></svg></button>
@@ -86,12 +126,18 @@
         <button class="main" id="toggle" data-cmd="toggle" title="Play"><svg><use href="#i-play"/></svg></button>
         <button class="side" data-cmd="next" title="Next"><svg><use href="#i-next"/></svg></button>
         <div class="beside">
-          <span class="time"><b id="now">0:00</b><i id="total"></i></span>
+          <div class="time">
+            <button id="clock" disabled><b id="now">0:00</b><i id="total"></i></button>
+            <button id="tracks" aria-controls="deck" title="Tracks in this mix" hidden><svg><use href="#i-tracks"/></svg><span></span></button>
+          </div>
           <button class="quiet" id="mute" data-cmd="mute" title="Mute"><svg><use href="#i-sound"/></svg></button>
           <input type="range" id="volume" min="0" max="100" value="60" step="1" aria-label="Volume">
         </div>
       </div>
-      <button class="choose" data-cmd="browse"><svg><use href="#i-page"/></svg>Choose a song on YouTube</button>
+      <div class="start">
+        <button class="choose" data-cmd="browse"><svg><use href="#i-page"/></svg>Choose a song on YouTube</button>
+        <button class="search" data-cmd="deck" title="Open the deck (D)"><svg><use href="#i-search"/></svg>Search</button>
+      </div>
     </div>
     <div id="drop" aria-hidden="true">Drop to play</div>
   </section>

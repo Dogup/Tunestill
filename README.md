@@ -1,6 +1,6 @@
 # Tunestill
 
-Tunestill is a small Windows player for YouTube music. It plays the sound, never the video: you see the cover of the video. Minimise it and it becomes a widget on your desktop.
+Tunestill is a small Windows player for YouTube music. The cover stays on screen while you listen. Minimise it and it becomes a widget on your desktop.
 
 [Download Tunestill for Windows](https://github.com/Dogup/Tunestill/releases/latest)
 
@@ -24,7 +24,7 @@ Leaving a browser open all day just to hear music costs memory and processor tim
 | Tunestill, after a long pause | 87 MB | under 1% |
 | The YouTube page open inside Tunestill | 435 MB | 15% of one core |
 
-Tunestill keeps the YouTube page visible to the browser engine until the first sound, then tells it that nobody is looking. From then on the engine stops decoding the video.
+Tunestill keeps the YouTube page visible to the browser engine until playback starts, then hides it to reduce rendering work. WebView2 may still decode some video in the background.
 
 ## Using it
 
@@ -32,8 +32,10 @@ Press **Choose a song on YouTube** and click a video. The real YouTube page open
 
 - Paste a YouTube link with Ctrl+V, or drop one on the window.
 - The card right behind the picture is the next song. Click it to play it.
-- The card at the very back opens the deck: what is next, what you played last, and search. Music keeps playing while you search.
-- In long mixes with chapters, every chapter counts as a song.
+- Click the back card, press **D** or use **Ctrl+F** to open the deck. Type a few words to filter tracks, upcoming songs and history on this computer. Try `baris manco` for Barış Manço. Use ↓ and Enter to choose a result. Enter in the search field searches YouTube. Esc closes the deck.
+- In a mix with chapters, the button beside the clock shows the track number. Click it to see the track list centred on the current song. Click a row to jump there. Paused music stays paused. **Up next & history** switches to the other cards.
+- Click the clock to switch between the full mix and the current track. The picture and the seek bar always show the whole recording. Repeat and the end timer apply to the whole mix.
+- For recordings of 15 minutes or more, the little play button with a time on a recent card continues from there. Click the rest of the card to play from the start. A visit shorter than 30 seconds into a recording keeps your old position. The last 30 seconds count as finished.
 
 | Action | Result |
 | --- | --- |
@@ -54,7 +56,7 @@ Closing the window hides Tunestill in the tray and the music goes on. To quit, r
 
 ## Privacy
 
-Tunestill has no server of its own and collects nothing. Your YouTube session, settings and the last 20 songs stay in `%LOCALAPPDATA%\Tunestill`. When the music stops by itself, the time, the song and the reason are written to `breaks.txt` there; it is never sent anywhere. To remove everything, turn off start with Windows if you used it, quit Tunestill and delete that folder.
+Tunestill has no server of its own and collects nothing. Your YouTube session, settings and the last 20 songs, including saved positions for long recordings, stay in `%LOCALAPPDATA%\Tunestill`. **Clear** under Recently played removes those entries and positions. The current song stays in settings so the player can open where you left it. When the music stops by itself, the time, the song and the reason are written to `breaks.txt` there; it is never sent anywhere. To remove everything, turn off start with Windows if you used it, quit Tunestill and delete that folder.
 
 ## Ad blocking and extensions
 
@@ -66,6 +68,8 @@ Blocking ads is against the YouTube Terms of Service. To run Tunestill without i
 
 Tunestill is an independent project and is not affiliated with YouTube or Google. It drives the normal YouTube page, so a change on YouTube's side can break it until Tunestill is updated.
 
+If YouTube interrupts playback, Tunestill tries to reopen the recording up to three times in a row. You can press **Try again** to retry manually. Long recordings keep their saved position if the stream fails to start.
+
 ## Build
 
 Build on Windows x64 with [Rust](https://rustup.rs) and the Visual Studio C++ build tools. Run `./build.ps1` to create the release ZIP in `release`.
@@ -76,11 +80,13 @@ node --test test/ui.test.mjs test/youtube.test.mjs
 node test/page.mjs
 ```
 
-`test/page.mjs` clicks and types through the interface in an invisible Chrome. The design decisions are in [DESIGN.md](DESIGN.md).
+`test/page.mjs` clicks and types through the interface in an invisible Chrome using offline covers. The design decisions are in [DESIGN.md](DESIGN.md).
 
-Two more scripts drive an invisible, muted copy built with `cargo build --features probe`:
+Four more scripts drive an invisible, muted copy built with `cargo build --features probe`. Use a separate test profile for each script.
 
+- `node test/return.mjs <exe>` checks the first launch, loading an older history, seeking, quitting, reopening, using the resume button and clearing history. It creates its own temporary profile and blocks network lookups.
 - `node test/offline.mjs <exe> <empty folder>` checks what Tunestill does without a connection.
+- `node test/playback.mjs <exe> <empty folder>` checks live YouTube playback with a test tone and a spoken clip. It measures decoded audio and playback time across a pause, a seek, the widget, returning from history and hiding in the tray.
 - `node test/e2e.mjs <exe> <empty folder>` uses the real YouTube. Run it again on the same folder with `second` and then `third` at the end for the other parts. Do not repeat it many times in a row: YouTube slows down anonymous sessions that start often.
 
 ## License

@@ -110,7 +110,9 @@ pub fn parse_page(from: &str, body: &str) -> Option<PageEvent> {
     let raw = match serde_json::from_str(body).ok()? {
         RawEvent::Picked { id } => return is_video_id(&id).then_some(PageEvent::Picked { id }),
         RawEvent::Marks { id, marks } => {
-            let marks = marks.into_iter().take(200).map(|m| Mark { t: seconds(m.t), title: short(&m.title, 120) }).collect::<Vec<_>>();
+            // Reject an oversized list as a whole. Cutting its tail would disagree with Next.
+            if marks.len() > 1024 { return None; }
+            let marks = marks.into_iter().map(|m| Mark { t: seconds(m.t), title: short(&m.title, 120) }).collect::<Vec<_>>();
             let ordered = marks.windows(2).all(|m| m[0].t < m[1].t);
             return (is_video_id(&id) && ordered).then_some(PageEvent::Marks { id, marks });
         }
@@ -159,6 +161,8 @@ pub enum UiCommand {
     Like,
     /// A card of the deck.
     Song(Song),
+    /// The position comes from our own history, never the page.
+    Resume { id: String },
     /// Something pasted or dropped on the player.
     Link { text: String },
     /// Words or a link typed into the field of the deck.
@@ -195,6 +199,7 @@ pub fn parse_ui(body: &str) -> Option<UiCommand> {
         UiCommand::Skip { by } => UiCommand::Skip { by: by.clamp(-600.0, 600.0) },
         UiCommand::Volume { v } => UiCommand::Volume { v: v.clamp(0.0, 100.0).round() },
         UiCommand::Song(song) => UiCommand::Song(song.cleaned()?),
+        UiCommand::Resume { id } if !is_video_id(&id) => return None,
         UiCommand::Link { text } => UiCommand::Link { text: short(&text.replace(char::is_control, " "), 4000) },
         UiCommand::Find { text } => UiCommand::Find { text: short(text.trim(), 200) },
         other => other,
@@ -285,6 +290,17 @@ mod tests {
     }
 
     #[test]
+    fn the_last_chapter_and_next_use_the_same_list() {
+        let read = |count: usize| {
+            let marks = (0..count).map(|n| Mark { t: n as f64 * 20.0, title: n.to_string() }).collect::<Vec<_>>();
+            parse_page(YT, &serde_json::json!({"type":"marks", "id":"iHzGIVI81H4", "marks":marks}).to_string())
+        };
+        let Some(PageEvent::Marks { marks, .. }) = read(201) else { panic!() };
+        assert_eq!((marks.len(), marks[200].t), (201, 4000.0));
+        assert!(read(1025).is_none());
+    }
+
+    #[test]
     fn commands_reach_the_page_as_safe_json() {
         assert_eq!(page_script(&PageCommand::Resume), r#"window.__tunestill?.run({"cmd":"resume"})"#);
         assert_eq!(page_script(&PageCommand::Seek { t: 12.5 }), r#"window.__tunestill?.run({"cmd":"seek","t":12.5})"#);
@@ -304,5 +320,7 @@ mod tests {
         let Some(UiCommand::Song(s)) = parse_ui(r#"{"cmd":"song","id":"FyQ_5uLyFMo","title":"Goca Dünya","list":"PLx"}"#) else { panic!() };
         assert_eq!((s.title.as_str(), s.list.as_deref()), ("Goca Dünya", Some("PLx")));
         assert!(parse_ui(r#"{"cmd":"song","id":"../x"}"#).is_none());
+        assert!(parse_ui(r#"{"cmd":"resume","id":"../x"}"#).is_none());
+        assert_eq!(parse_ui(r#"{"cmd":"resume","id":"FyQ_5uLyFMo","t":999}"#), Some(UiCommand::Resume { id: "FyQ_5uLyFMo".into() }));
     }
 }

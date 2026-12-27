@@ -111,6 +111,10 @@ struct App {
     /// Chapters of a long mix, and the video they belong to.
     marks: (String, Vec<Mark>),
     history: History,
+    /// Do not silently add the same song back on the next playback report after Clear.
+    forgotten: Option<String>,
+    /// The idle cover restored from settings can predate the last history write.
+    position_known: bool,
     sleep: Sleep,
     told_minutes: Option<u64>,
     told_title: String,
@@ -240,7 +244,7 @@ impl App {
         let history = store::load::<History>(&store::take_over(&data, "gecmis.json", "history.json")).cleaned();
         let mut app = Self {
             window, ui, youtube: None, waiting: None, leave_at: None, proxy, data, mode, small: mode, stage: Stage::new(mode, false), page_on: None,
-            track, heard_at: Instant::now(), leaving: Vec::new(), repeat: None, muted: false, loud_at: None, marks: Default::default(), history,
+            track, heard_at: Instant::now(), leaving: Vec::new(), repeat: None, muted: false, loud_at: None, marks: Default::default(), history, forgotten: None, position_known: false,
             sleep: Sleep::Off, told_minutes: None, told_title: String::new(), rescue: Rescue::default(), retry_at: None, retries: 0, by_itself: false, asked_for: None, spare: Vec::new(), resume_at: None, mending: None, skipped: 0, dozing_until: None, chose_at: None, quiet_until: None, tray_at: None,
             saved_at: Instant::now(), born: Instant::now(), leaving_for_good: false, dirty: false, raised: false, glide: None, glass: None, cut: Cut::default(), off: Point { x: 0, y: 0 }, deck: false, cards: 0, broken_at: None, shape_at: None, settings, tray, taskbar,
         };
@@ -615,14 +619,16 @@ impl App {
     fn hold(&mut self) -> Option<&mut Track> {
         let at = self.now_at();
         self.heard_at = Instant::now();
-        self.track.as_mut().map(|t| { t.t = at; t })
+        let t = self.track.as_mut()?;
+        t.t = at;
+        Some(t)
     }
 
-    /// The address of the song on the screen, at the second it stopped, inside its list.
-    fn shown_address(&self) -> Option<String> {
+    /// The song on the screen, inside its list.
+    fn shown_address(&self, at: f64) -> Option<String> {
         let t = self.track.as_ref()?;
         let list = t.list.as_ref().map(|l| l.id.as_str()).or_else(|| self.settings.last.as_ref().filter(|l| l.id == t.id)?.list.as_deref());
-        Some(address::watch_url(&t.id, list, self.now_at()))
+        Some(address::watch_url(&t.id, list, at))
     }
 
     fn toggle(&mut self) {
@@ -630,7 +636,10 @@ impl App {
         if track.error { self.rescue.asked(); self.asked_for = Some(track.id.clone()); return self.again(false); }
         if self.no_song_open() {
             // On the home page, or with no page at all, the shown song has to be opened first.
-            let address = self.shown_address().unwrap_or_default();
+            let at = self.now_at();
+            let address = self.shown_address(at).unwrap_or_default();
+            if at > 0.0 { self.resume_at = Some((track.id.clone(), at)); }
+            self.rescue.asked();
             self.stage.picked();
             self.open(address);
         } else if self.stage.started() {
@@ -638,6 +647,7 @@ impl App {
             let on = !track.playing;
             if let Some(t) = self.hold() { t.playing = on; }
             if on { self.stage.go(); } else { self.stage.halt(Instant::now()); }
+            if !on { self.remember_position(); }
             self.page(&if on { PageCommand::Resume } else { PageCommand::Pause });
         } else {
             let wake = self.stage.toggled();
@@ -650,6 +660,7 @@ impl App {
 
     fn seek(&mut self, to: f64) {
         self.resume_at = None;
+        self.position_known = true;
         if let Some(t) = self.hold() { t.t = if t.d > 0.0 { to.clamp(0.0, t.d) } else { to.max(0.0) }; }
         self.tell_ui(None);
     }
@@ -673,7 +684,7 @@ impl App {
         self.leaving.clear(); // it may well be the song just left that comes back
         if self.no_song_open() || self.track.as_ref().is_some_and(|t| t.error) {
             let now = self.track.as_ref().map(|t| t.id.clone()).unwrap_or_default();
-            let last = self.history.songs().iter().find(|s| s.id != now).cloned();
+            let last = self.history.songs().find(|s| s.id != now).cloned();
             return match last { Some(song) => self.play(song, 0.0), None => self.toggle() };
         }
         self.page(&PageCommand::Prev);
@@ -694,19 +705,23 @@ impl App {
             if !playing { self.toggle(); }
             return;
         }
-        if song.title.is_empty() && let Some(known) = self.history.songs().iter().find(|s| s.id == song.id) {
+        if song.title.is_empty() && let Some(known) = self.history.songs().find(|s| s.id == song.id) {
             (song.title, song.author) = (known.title.clone(), known.author.clone());
         }
         let open = self.stage.started() && self.waiting.is_none();
         let now = self.track.as_ref().filter(|_| open);
-        let same_list = now.is_some_and(|t| song.list.is_some() && t.list.as_ref().map(|l| &l.id) == song.list.as_ref());
-        let next_one = now.is_some_and(|t| t.list.is_none() && song.list.is_none() && t.next.first().is_some_and(|n| n.id == song.id));
+        let same_list = from == 0.0 && now.is_some_and(|t| song.list.is_some() && t.list.as_ref().map(|l| &l.id) == song.list.as_ref());
+        let next_one = from == 0.0 && now.is_some_and(|t| t.list.is_none() && song.list.is_none() && t.next.first().is_some_and(|n| n.id == song.id));
+        self.rescue.asked();
         self.show_ahead(&song, from, same_list || next_one);
+        if from > 0.0 { self.resume_at = Some((song.id.clone(), from)); }
         if same_list { self.page(&PageCommand::Jump { id: song.id }); }
         else if next_one { self.page(&PageCommand::Onward); }
         else if open && self.mode != Mode::Browse {
-            self.stage.go();
-            if let Some(t) = &mut self.track { (t.playing, t.stuck) = (true, true); }
+            // A new recording needs a visible page until it actually starts, even
+            // when the previous recording had already played in this same tab.
+            self.stage.picked();
+            self.light();
             let url = address::watch_url(&song.id, song.list.as_deref(), from);
             self.page(&PageCommand::Go { id: song.id, list: song.list, t: from, url });
         }
@@ -721,6 +736,8 @@ impl App {
     /// Puts the chosen song on the screen before YouTube has caught up with it.
     /// `soon`: the open page moves on by itself, so nothing has to be woken.
     fn show_ahead(&mut self, song: &Song, from: f64, soon: bool) {
+        self.remember_position();
+        self.position_known = false;
         let old = self.track.take().unwrap_or_default();
         let place = old.next.iter().position(|n| n.id == song.id);
         let same = old.list.as_ref().is_some_and(|l| Some(&l.id) == song.list.as_ref() || (soon && song.list.is_none()));
@@ -773,6 +790,7 @@ impl App {
         if let Some(id) = picked {
             (self.chose_at, self.quiet_until) = (Some(Instant::now()), None);
             self.asked_for = Some(id.clone());
+            self.rescue.asked();
             self.sleep.follow(&id);
             self.stage.picked();
             if self.track.as_ref().is_none_or(|t| t.id != id) { self.show_ahead(&Song { id, ..Song::default() }, 0.0, false); }
@@ -789,9 +807,13 @@ impl App {
 
     /// Opens the shown song afresh, from where it stopped.
     fn again(&mut self, by_itself: bool) {
-        let Some(address) = self.shown_address() else { return };
+        // When YouTube fails before it can start at a timestamp, try the ordinary
+        // watch link. The first playback report will seek to the same saved time.
+        let at = self.now_at();
+        let pending = self.resume_at.as_ref().is_some_and(|(id, _)| self.track.as_ref().is_some_and(|t| t.id == *id));
+        let Some(address) = self.shown_address(if by_itself && pending { 0.0 } else { at }) else { return };
         self.by_itself = by_itself;
-        self.resume_at = self.track.as_ref().map(|t| (t.id.clone(), self.now_at()));
+        self.resume_at = self.track.as_ref().map(|t| (t.id.clone(), at));
         self.retry_at = None;
         if let Some(t) = &mut self.track { t.error = false; }
         self.rescue.opened(Instant::now());
@@ -804,6 +826,8 @@ impl App {
     /// YouTube gave up on the song. It is opened again as long as that brings more music; after that the person decides.
     fn failed(&mut self, mut new: Track) {
         if new.gone { return self.skip(new); }
+        // The same error panel is reported every ten seconds, even after we gave up.
+        if !self.stage.waking() && self.track.as_ref().is_some_and(|t| t.id == new.id && t.error && t.reason == new.reason) { return; }
         if self.rescue.from_old_page(Instant::now()) { return; }
         // It broke off while the sound was going down for the night, so the night has begun.
         if self.dozing_until.take().is_some_and(|t| t > Instant::now()) { return self.rest(); }
@@ -811,6 +835,15 @@ impl App {
         let stopped = self.stage.stopped_by_person(Instant::now());
         if self.mode != Mode::Browse && stopped { return self.rest(); }
         if let Some(l) = self.settings.last.as_ref().filter(|l| l.id == new.id) { (new.t, new.d) = (l.t, l.d); }
+        // The page can fail before reporting its first second. Retrying must still use
+        // the requested time and playlist, even if the error only carried a video id.
+        if let Some((id, at)) = &self.resume_at && *id == new.id {
+            new.t = *at;
+            if let Some(old) = self.track.as_ref().filter(|t| t.id == *id) {
+                if new.list.is_none() { new.list = old.list.clone(); }
+                if new.title.is_empty() { (new.title, new.author) = (old.title.clone(), old.author.clone()); }
+            }
+        }
         let again = !stopped && self.rescue.broke(&new.id);
         self.track = Some(new);
         self.note_break(if again { "YouTube broke it off, opened again" } else { "YouTube broke it off, left alone" });
@@ -936,15 +969,23 @@ impl App {
         if self.leaving.iter().any(|(old, _)| *old == new.id) { return; }
         self.leaving.clear();
         if new.hand { (self.chose_at, self.quiet_until) = (Some(Instant::now()), None); self.stage.go(); }
+        if new.error || self.track.as_ref().is_some_and(|t| t.id != new.id) {
+            self.remember_position();
+            self.position_known = false;
+        }
         if new.error { return self.failed(new); }
         if new.stop && !new.playing && !self.stage.waking() && !self.stage.halted() { self.stage.halt(Instant::now()); }
         // The sound has gone down and stopped: from now on this silence is wanted.
         if !new.playing && self.dozing_until.take_if(|_| !self.stage.waking()).is_some() { self.stage.halt(Instant::now()); }
-        if new.playing && !new.ad && !new.stuck && new.t > 0.0 { 
+        if new.playing && !new.ad && !new.stuck && new.t > 0.0 {
+            self.position_known = true;
             if self.mending.is_some_and(|at| new.t + 1.0 >= at) { self.mending = None; }
             if let Some((id, at)) = self.resume_at.take() && id == new.id && new.t + 5.0 < at {
                 self.page(&PageCommand::Seek { t: at });
+                // The first bytes were for the start of the recording. Wait for
+                // playback at the requested position before hiding the page.
                 new.t = at;
+                new.stuck = true;
             }
             (self.skipped, self.retries, self.retry_at, self.by_itself) = (0, 0, None, false);
             if !new.next.is_empty() { self.spare = new.next.clone(); }
@@ -979,10 +1020,15 @@ impl App {
             let list = new.list.as_ref().map(|l| l.id.clone());
             self.settings.last = Some(Last { id: new.id.clone(), list: list.clone(), t: new.t, d: new.d, title: new.title.clone(), author: new.author.clone(), next: new.next.clone() });
             self.dirty = true;
-            if new.playing && new.t >= 15.0 && self.history.heard(Song { id: new.id.clone(), title: new.title.clone(), author: new.author.clone(), list }) { self.keep_history(); }
+            if self.forgotten.as_ref().is_some_and(|id| *id != new.id) { self.forgotten = None; }
+            if new.playing && new.t >= 15.0 && self.forgotten.is_none()
+                && self.history.heard(Song { id: new.id.clone(), title: new.title.clone(), author: new.author.clone(), list }) {
+                self.keep_history();
+            }
         }
         if self.track.as_ref().is_none_or(|t| t.id != new.id) { self.broken_at = None; }
         let before = self.track.as_ref().is_some_and(|t| t.id == new.id && t.playing && !t.stuck && !t.ad);
+        let paused = before && !new.playing && !new.ad;
         let over = new.d > 0.0 && new.t > new.d - 2.0;
         let what = if self.mode == Mode::Browse || new.ad || new.t < 1.0 || over { "" }
             else if before && new.stuck { "waiting for data" }
@@ -990,6 +1036,7 @@ impl App {
             else if self.broken_at.is_some() && new.playing && !new.stuck { "goes on" } else { "" };
         self.track = Some(new);
         self.heard_at = Instant::now();
+        if paused { self.remember_position(); }
         if !what.is_empty() { self.note_break(what); }
         self.light();
         self.tell_ui(None);
@@ -1092,7 +1139,14 @@ impl App {
     }
 
     fn tell_history(&self) {
-        self.apply(&serde_json::json!({ "past": self.history.songs() }));
+        self.apply(&serde_json::json!({ "past": self.history }));
+    }
+
+    /// Save on the normal settings cadence and before leaving a recording, not on every report.
+    fn remember_position(&mut self) {
+        let Some(t) = &self.track else { return };
+        if !self.position_known || t.ad || t.live || t.error || t.stuck || self.resume_at.is_some() { return; }
+        if self.history.position(&t.id, self.now_at(), t.d) { self.keep_history(); }
     }
 
     fn keep_history(&self) {
@@ -1157,12 +1211,24 @@ impl App {
             UiCommand::Deck { open } => self.open_deck(open),
             UiCommand::Like => self.page(&PageCommand::Like),
             UiCommand::Song(song) => { self.asked_for = Some(song.id.clone()); self.play(song, 0.0); }
+            UiCommand::Resume { id } => {
+                if let Some((song, at)) = self.history.resume(&id) {
+                    self.asked_for = Some(id);
+                    self.play(song, at);
+                } else {
+                    self.tell_ui(Some("No saved position for that recording"));
+                }
+            }
             UiCommand::Link { text } => match address::pick(&text) {
                 Some(pick) => self.picked(pick),
                 None => self.tell_ui(Some("That is not a YouTube link")),
             },
             UiCommand::Find { text } => self.find(text),
-            UiCommand::Forget => { self.history.clear(); self.keep_history(); }
+            UiCommand::Forget => {
+                self.forgotten = self.track.as_ref().map(|t| t.id.clone());
+                self.history.clear();
+                self.keep_history();
+            }
         }
         false
     }
@@ -1244,6 +1310,7 @@ impl App {
 
     fn save(&mut self, now: bool) {
         if now || (self.dirty && self.saved_at.elapsed() > Duration::from_secs(20)) {
+            self.remember_position();
             let at = self.now_at();
             if let (Some(l), Some(t)) = (&mut self.settings.last, &self.track) && l.id == t.id && !t.ad { l.t = at; }
             let _ = self.settings.save(&self.data.join("settings.json"));
@@ -1327,6 +1394,8 @@ impl App {
                 Some(("open", url)) => { self.stage.picked(); self.open(url.to_owned()); self.light(); }
                 Some(("js", code)) => if let Some(v) = &self.youtube { let _ = v.evaluate_script(code); },
                 // Prints what a piece of script finds on the page, to learn how YouTube looks today.
+                Some(("state", json)) => if let Some(PageEvent::State(t)) = protocol::parse_page(HOME, json) { self.reported(*t); },
+                Some(("readui", code)) => { let _ = self.ui.evaluate_script_with_callback(code, |found| println!("{}", serde_json::json!({ "read": found }))); },
                 Some(("read", code)) => if let Some(v) = &self.youtube { let _ = v.evaluate_script_with_callback(code, |found| println!("{}", serde_json::json!({ "read": found }))); },
                 None if line == "rest" => self.rest(),
                 Some(("front", who)) => self.front(match who { "desktop" => Front::Desktop, _ => Front::Other }),
@@ -1386,6 +1455,7 @@ fn serve(path: &str) -> Response<Cow<'static, [u8]>> {
         "/style.css" => ("text/css; charset=utf-8", include_bytes!("../ui/style.css")),
         "/app.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/app.js")),
         "/frame.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/frame.js")),
+        "/deck.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/deck.js")),
         "/format.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/format.js")),
         _ => return Response::builder().status(404).body(Cow::Borrowed(&b""[..])).unwrap(),
     };

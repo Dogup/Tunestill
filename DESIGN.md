@@ -23,15 +23,19 @@ It takes the place of the still. The sheet and the controls stay, so the music c
 
 A state shows only when there is something to say. Otherwise the still is left alone.
 
-- **Top left:** a small label while repeat or the sleep timer is on. With the pointer over the card, the place in the list or in the recording. On the widget it steps aside for the buttons.
+- **Top left.** A small label appears for repeat and the sleep timer. Under the pointer the labels make room for the tools. A mix carries its position next to the clock. On the widget the labels give way to the buttons.
 - **Waiting:** "Starting" or "Waiting for the internet" in place of the artist. The time stops and a short piece travels along the line.
 - **Error:** the still loses its colour, YouTube's own explanation shows, and the main button becomes "try again". On the widget, next stays visible too.
-- **Empty:** the card in the middle is a button that opens YouTube.
+- **Empty.** A harbour at dusk fills the first sleeve. The sun is a play button that opens YouTube. Search is on the panel. The same drawing without the play mark covers a missing thumbnail.
 - **Volume:** the widget has no slider; the level shows only while it changes.
 
 ## Recordings with chapters
 
-In a long mix a chapter is a song: its name is the title and the name of the recording goes on the second line. The cuts in the line are where chapters begin.
+In a long mix, the chapter supplies the song title. The recording goes on the second line. Cuts on the rail mark the chapters. The small list button next to the clock carries the track number, so the upper bar has more room for its controls. Clicking the clock switches between the mix and its current song. The rail, the cover and the timestamps in the track list keep the same reference point throughout.
+
+A mix opens like the track listing on the back of a sleeve. One cover identifies the recording. Five rows fit above the panel. The current one takes its dark colour from the cover and a still equaliser mark replaces its number. The list opens around that row once. As the music moves on, the mark follows it without moving the reader's scroll position or keyboard focus. A click on the track count brings the current song back into view.
+
+A search filters both sides of the deck. The search field keeps Enter for YouTube. Arrow keys take the reader into local results. A separate time button on the sleeve offers a way back into longer recordings. Only the existing twenty-entry history remembers these positions. A normal click keeps its original meaning.
 
 ## Taskbar
 

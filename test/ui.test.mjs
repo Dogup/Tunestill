@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { findBars, findBarsInBox, pickAccent, sleeveColour, contrast, isPlaceholder } from "../ui/frame.js";
-import { clock, tidyTitle, chapterAt } from "../ui/format.js";
+import { clock, tidyTitle, chapterAt, searchWords } from "../ui/format.js";
 
 const picture = (w, h, at) => { const px = new Uint8ClampedArray(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set([...at(x, y), 255], (y * w + x) * 4); return px; };
 
@@ -55,10 +55,15 @@ test("takes where and how it was recorded, keeps brackets that belong to the nam
   assert.deepEqual(tidy("Alive (Olive)"), ["Alive (Olive)", ""], "live inside a word does not count");
   assert.deepEqual(tidy("(Live 1999)"), ["(Live 1999)", ""], "the name never ends up empty");
 });
+test("a deck search can be typed without Turkish characters", () => {
+  assert.equal(searchWords("  BARIŞ · Manço — Gülpembe  "), "baris manco gulpembe");
+  assert.equal(searchWords("İstanbul, Işık"), "istanbul isik");
+});
 test("finds the chapter playing now", () => {
   const m = [{ t: 0 }, { t: 15 }, { t: 205 }];
   assert.deepEqual([0, 14, 15, 204, 9999].map((t) => chapterAt(m, t)), [0, 0, 1, 1, 2]);
   assert.equal(chapterAt([{ t: 30 }], 3), -1);
+  assert.equal(chapterAt(m, 204.8), 1, "do not change tracks early");
 });
 test("crops only the built-in bars of an old 4:3 still", () => {
   const wide = picture(320, 180, (x, y) => (y < 23 || y >= 157 ? [2, 2, 2] : y < 40 ? [9, 9, 9] : [160, 90, 60]));

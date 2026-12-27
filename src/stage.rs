@@ -1,8 +1,7 @@
 //! Decides when the YouTube page has to be "on stage" (visible to the browser engine).
 //!
-//! A hidden page costs almost nothing because the engine stops decoding its video. But a page
-//! that has never played stays silent while hidden, so it is kept on, behind our own
-//! interface, until the first sound.
+//! Hiding the page saves rendering work. A new recording can stay silent while
+//! hidden, so keep it on behind our interface until the first sound.
 use crate::geometry::Mode;
 use std::time::{Duration, Instant};
 
@@ -97,6 +96,7 @@ impl Stage {
         self.wanted = true;
         self.started = false;
         self.waking_since = None;
+        self.still_since = None;
         self.go();
     }
 
@@ -191,6 +191,19 @@ mod tests {
         // Started again with a media key, then broken: rescued as usual.
         a.heard(true, t0 + s(9));
         assert!(!a.stopped_by_person(t0 + s(9)));
+    }
+
+    #[test]
+    fn switching_after_a_long_pause_does_not_pass_the_silence_to_the_next_song() {
+        let now = Instant::now();
+        let mut s = Stage::new(Mode::Player, true);
+        s.reported(true, 12.0);
+        s.halt(now);
+        s.heard(false, now);
+        s.picked();
+        assert!(s.waking() && s.on());
+        s.nothing_to_play();
+        assert!(!s.stopped_by_person(now + BREAKDOWN));
     }
 
     #[test]

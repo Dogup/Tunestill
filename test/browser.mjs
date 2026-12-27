@@ -24,7 +24,7 @@ export const look = (mode, theme = "light", more = {}) => ({ mode, theme, waking
 export const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const size = { player: [420, 500], widget: [240, 270], browse: [1180, 44] };
 
-export async function open() {
+export async function open({ offline = false } = {}) {
   const ui = new URL("../ui/", import.meta.url), type = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css" };
   const server = http.createServer((q, r) => {
     const f = q.url === "/" ? "index.html" : q.url.slice(1).split("?")[0];
@@ -32,7 +32,7 @@ export async function open() {
   }).listen(0, "127.0.0.1");
   await new Promise((r) => server.once("listening", r));
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "tunestill-chrome-"));
-  const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", ["--headless=new", "--disable-gpu", "--no-first-run", `--user-data-dir=${dir}`, "--remote-debugging-port=0", "about:blank"], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
+  const chrome = spawn("C:/Program Files/Google/Chrome/Application/chrome.exe", ["--headless=new", "--disable-gpu", ...(offline ? ["--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"] : []), "--no-first-run", `--user-data-dir=${dir}`, "--remote-debugging-port=0", "about:blank"], { windowsHide: true, stdio: ["ignore", "ignore", "pipe"] });
   const address = await new Promise((r) => { let s = ""; chrome.stderr.on("data", (d) => { s += d; const m = s.match(/ws:\/\/(127\.0\.0\.1:\d+)/); if (m) r(m[1]); }); });
   const page = (await (await fetch(`http://${address}/json`)).json()).find((t) => t.type === "page");
   const ws = new WebSocket(page.webSocketDebuggerUrl);
@@ -51,6 +51,20 @@ export async function open() {
   await call("Page.addScriptToEvaluateOnNewDocument", { source: "window.__sent=[];window.ipc={postMessage:m=>__sent.push(JSON.parse(m))};addEventListener('DOMContentLoaded',()=>document.body.style.background='linear-gradient(#8b979b 0 46%,#5d6b70 46% 64%,#465257 64%)')" });
   // Windows may have its animations turned off; the pictures and checks must not depend on that.
   await call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+  if (offline) {
+    // Keep layout and colour extraction real, without asking YouTube for a picture.
+    const receive = ws.onmessage;
+    ws.onmessage = (event) => {
+      const { method, params } = JSON.parse(event.data);
+      if (method !== "Fetch.requestPaused") return receive(event);
+      const hue = (new URL(params.request.url).pathname.charCodeAt(4) * 29) % 360;
+      const art = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="320" height="180" fill="hsl(${hue} 60% 45%)"/><circle cx="160" cy="90" r="45" fill="#ffdfa0"/></svg>`;
+      call("Fetch.fulfillRequest", { requestId: params.requestId, responseCode: 200, responseHeaders: [
+        { name: "Content-Type", value: "image/svg+xml" }, { name: "Access-Control-Allow-Origin", value: "*" },
+      ], body: Buffer.from(art).toString("base64") });
+    };
+    await call("Fetch.enable", { patterns: [{ urlPattern: "https://i.ytimg.com/*" }] });
+  }
   const mouse = (type, x, y, more = {}) => call("Input.dispatchMouseEvent", { type, x, y, ...more });
   const app = {
     errors, call, js, mouse,

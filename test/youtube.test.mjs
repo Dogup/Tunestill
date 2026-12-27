@@ -55,7 +55,7 @@ function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = fa
     KeyboardEvent: class { constructor(type, more) { Object.assign(this, more, { type }); } },
     Event: class { constructor(type) { this.type = type; } }, encodeURIComponent,
     clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-    URLSearchParams, Date: Clock,
+    URLSearchParams, TextEncoder, Date: Clock,
     navigator: { mediaSession: { setActionHandler(k, f) { keys[k] = f; } } },
   };
   w.window = w;
@@ -131,6 +131,33 @@ test("reports the chapters of a long mix once, next and previous move by chapter
   assert.equal(p.did("next-button").length, 1, "after the last chapter comes the next video");
   p.video.currentTime = 20; p.run({ cmd: "onward" });
   assert.equal(p.did("next-button").length, 2, "choosing from the deck leaves the mix");
+});
+
+test("next takes the next mark even within the last fraction of a second", () => {
+  const p = page({ data: real(songs), length: 3674 });
+  p.video.paused = true;
+  p.fire("pause"); p.pass(100);
+  for (const t of [204.7, 205, 327.75]) {
+    p.video.currentTime = t;
+    p.run({ cmd: "next" });
+  }
+  assert.deepEqual(p.did("seek").map((c) => c[1]), [205, 328, 328]);
+  assert.equal(p.did("next-button").length, 0);
+});
+
+test("the media keys use the complete list sent to the deck, even after track 200", () => {
+  const titles = Array.from({ length: 201 }, (_, i) => chapter(20 * i, "Parça " + i));
+  const p = page({ data: real(titles), length: 4200 });
+  p.fire("playing"); p.pass(100);
+  assert.equal(p.sent.find((m) => m.type === "marks").marks.length, 201);
+  p.video.currentTime = 3999;
+  p.run({ cmd: "next" });
+  assert.equal(p.did("seek")[0][1], 4000);
+  const huge = page({ data: real(titles.map((_, i) => chapter(20 * i, "界".repeat(120)))), length: 4200 });
+  huge.fire("playing"); huge.pass(100);
+  assert.ok(!huge.sent.some((m) => m.type === "marks"));
+  huge.run({ cmd: "next" });
+  assert.equal(huge.did("next-button").length, 1);
 });
 
 test("chapters of a short song do not change the buttons", () => {
@@ -289,6 +316,22 @@ test("another song opens inside the page, and the page is loaded only when YouTu
   good.found["ytd-app"] = { fire: () => { good.go("/watch?v=FyQ_5uLyFMo"); good.found["#movie_player"].getVideoData = () => ({ video_id: "FyQ_5uLyFMo" }); } };
   go(good); good.pass(5000);
   assert.equal(good.did("assign").length, 0);
+});
+
+test("a later choice cancels a pending timed navigation, including media keys", () => {
+  for (const cmd of ["jump", "onward", "next", "prev", "nexttrack", "previoustrack"]) {
+    const p = page({ list: ["aaaaaaaaaaa", "iHzGIVI81H4", "bbbbbbbbbbb", "ccccccccccc"] });
+    const requested = [];
+    p.found["ytd-app"] = { fire: (_, m) => requested.push(m.endpoint.watchEndpoint) };
+    p.run({ cmd: "go", id: "bbbbbbbbbbb", list: "PLx", t: 1234, url: "https://www.youtube.com/watch?v=bbbbbbbbbbb&list=PLx&t=1234s" });
+    assert.equal(requested[0].startTimeSeconds, 1234);
+    assert.equal(requested[0].playlistId, "PLx");
+    p.fire("playing");
+    if (cmd.endsWith("track")) p.keys[cmd](); else p.run({ cmd, id: "ccccccccccc" });
+    p.go("/watch?v=ccccccccccc");
+    p.pass(4100);
+    assert.deepEqual(p.did("assign"), [], cmd);
+  }
 });
 
 test("reports in time even when events pile up", () => {

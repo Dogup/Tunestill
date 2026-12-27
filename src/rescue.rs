@@ -41,7 +41,7 @@ impl Rescue {
 
     /// The person asked for another go, so counting starts over.
     pub fn asked(&mut self) {
-        self.tries = 0;
+        *self = Self::default();
     }
 
     /// Called for every report. `t` is the position; jumps do not count as music.
@@ -95,6 +95,18 @@ mod tests {
         r.heard("a", true, 200.0, at(t0, 2.0));
         r.heard("a", false, 200.0, at(t0, 3.0));
         r.heard("a", true, 230.0, at(t0, 33.0));
+        assert!(!r.broke("a"));
+    }
+
+    #[test]
+    fn returning_to_a_recording_is_a_new_request() {
+        let (now, mut r) = (Instant::now(), Rescue::default());
+        for _ in 0..3 { assert!(r.broke("a")); }
+        r.opened(now);
+        r.heard("b", true, 1.0, at(now, 1.0));
+        r.asked();
+        assert!(!r.from_old_page(at(now, 2.0)));
+        for _ in 0..3 { assert!(r.broke("a")); }
         assert!(!r.broke("a"));
     }
 

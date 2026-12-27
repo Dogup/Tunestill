@@ -63,10 +63,17 @@
     if (!(length >= 900) || quiet(() => data.currentVideoEndpoint.watchEndpoint.videoId, null) !== id) { if (mix.id !== id) { mix.id = id; mix.marks = []; } return; }
     const maps = quiet(() => data.playerOverlays.playerOverlayRenderer.decoratedPlayerBarRenderer.decoratedPlayerBarRenderer.playerBar.multiMarkersPlayerBarRenderer.markersMap, null) ?? [];
     const rows = maps.map((m) => m.value?.chapters).find((c) => c?.length) ?? [];
-    const marks = rows.map((c) => ({ t: (c.chapterRenderer?.timeRangeStartMillis ?? 0) / 1000, title: words(c.chapterRenderer?.title) }));
     mix.id = id;
-    mix.marks = marks.length >= 4 ? marks : [];
-    if (mix.marks.length) send({ type: "marks", id, marks: mix.marks });
+    mix.marks = [];
+    // The panel and the media keys must use one complete set of cuts. Respect the
+    // same count and byte limits as parse_page, including for multibyte titles.
+    if (rows.length < 4 || rows.length > 1024) return;
+    const marks = rows.map((c) => ({ t: (c.chapterRenderer?.timeRangeStartMillis ?? 0) / 1000, title: Array.from(words(c.chapterRenderer?.title) || "").slice(0, 120).join("") }));
+    if (marks.some(({ t }, i) => !(t >= 0 && t < length) || (i && t <= marks[i - 1].t))) return;
+    const message = { type: "marks", id, marks };
+    if (new TextEncoder().encode(JSON.stringify(message)).length > 64 * 1024) return;
+    mix.marks = marks;
+    send(message);
   }
   const marksNow = () => (mix.id === current() ? mix.marks : []);
 
@@ -81,7 +88,7 @@
     if (!id || !why?.status || why.status === "OK") { refused = { id: null, since: 0 }; return null; }
     if (refused.id !== id) { refused = { id, since: Date.now() }; setTimeout(report, 1200); }
     if (Date.now() - refused.since < 1000) return null;
-    clearTimeout(going);
+    cancelNavigation();
     // Asking for a sign-in is about the person, not about this video: the next one would ask as well.
     const gone = ["ERROR", "UNPLAYABLE", "LIVE_STREAM_OFFLINE"].includes(why.status);
     return { type: "state", id, volume: quiet(() => p.getVolume(), 100), muted: quiet(() => p.isMuted(), false), next: upcoming(p), playing: false, error: true, gone, reason: String(why.reason ?? "").trim() };
@@ -134,6 +141,7 @@
     timer ||= setTimeout(() => {
       timer = 0;
       const now = read();
+      if (going && now?.id === going.id && videoId() === going.id) cancelNavigation();
       if (now) send(now);
     }, 60);
   }
@@ -205,7 +213,7 @@
     }
     const id = location.pathname === "/watch" ? videoId() : null;
     if (location.pathname === "/results" || (id && byHand())) clearTimeout(fallback);
-    if (id && id !== shown && byHand()) send({ type: "picked", id });
+    if (id && id !== shown && byHand()) { cancelNavigation(); send({ type: "picked", id }); }
     shown = id;
     report();
   });
@@ -234,6 +242,7 @@
 
   /** Looks for something without leaving the page, so the music goes on in the corner. */
   function search(words) {
+    cancelNavigation();
     const there = () => location.pathname === "/results";
     run.corner();
     // Worst case the music pauses, but the person still gets the results.
@@ -267,7 +276,11 @@
 
   // What may happen while the sound goes down without calling off the sleep.
   const calm = ["volume", "hush", "loop", "like", "shuffle"];
-  let going = 0; // only the last choice may still load the page
+  let going = null; // only the last choice may still load the page
+  function cancelNavigation() {
+    clearTimeout(going?.timer);
+    going = null;
+  }
   const run = {
     resume(p) { p.playVideo(); },
     pause(p) { p.pauseVideo(); },
@@ -277,7 +290,8 @@
     hush(p, m) { hushed = m.on; if (m.on) p.mute(); else p.unMute(); keepVolume(m.v, m.on); },
     loop(p, m) { p.querySelector("video").loop = m.on; },
     next(p) {
-      const t = p.getCurrentTime(), mark = marksNow().find((m) => m.t > t + 1);
+      cancelNavigation();
+      const t = p.getCurrentTime(), mark = marksNow().find((m) => m.t > t);
       if (mark) p.seekTo(mark.t, true); else run.onward(p);
     },
     go(p, m) {
@@ -287,8 +301,12 @@
       back = null;
       const url = m.url.replace(location.origin, "");
       quiet(() => $("ytd-app").fire("yt-navigate", { endpoint: { commandMetadata: { webCommandMetadata: { url, webPageType: "WEB_PAGE_TYPE_WATCH", rootVe: 3832 } }, watchEndpoint } }));
-      clearTimeout(going);
-      going = setTimeout(() => { if (videoId() !== m.id || quiet(() => player().getVideoData().video_id) !== m.id) location.assign(m.url); }, 4000);
+      cancelNavigation();
+      const timer = setTimeout(() => {
+        going = null;
+        if (videoId() !== m.id || quiet(() => player().getVideoData().video_id) !== m.id) location.assign(m.url);
+      }, 4000);
+      going = { id: m.id, timer };
     },
     /** The same song from the same second inside the player, for a page the person is looking around on. */
     reload(p, m) {
@@ -298,14 +316,17 @@
       p.playVideo();
     },
     onward(p) {
+      cancelNavigation();
       const list = quiet(() => p.getPlaylist(), null), button = $(".ytp-next-button");
       if (!list?.length && button) button.click(); else p.nextVideo();
     },
     jump(p, m) {
+      cancelNavigation();
       const i = quiet(() => p.getPlaylist().indexOf(m.id), -1);
       if (i >= 0) p.playVideoAt(i); else location.assign("/watch?v=" + m.id);
     },
     prev(p) {
+      cancelNavigation();
       const t = p.getCurrentTime(), here = marksNow().filter((m) => m.t <= t), start = here.at(-1)?.t ?? 0;
       if (t - start > 5) { p.seekTo(start, true); return; }
       if (here.length > 1) { p.seekTo(here.at(-2).t, true); return; }
@@ -319,6 +340,7 @@
     fade(p, m) { const v = p.querySelector("video"); if (v && !v.paused) fade(p, m.s); },
     // Keeps the music going in YouTube's own corner player while the person looks around.
     corner() {
+      cancelNavigation();
       if (location.pathname !== "/watch") return;
       const button = $(".ytp-miniplayer-button");
       if (button) button.click();
