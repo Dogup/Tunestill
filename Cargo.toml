@@ -1,6 +1,6 @@
 [package]
 name = "tunestill"
-version = "0.1.7"
+version = "0.1.8"
 edition = "2024"
 description = "A small Windows player for YouTube music that never plays the picture"
 license = "MIT"
@@ -34,6 +34,8 @@ strip = true
 [features]
 # Lets the test script drive an invisible, muted copy over stdin and read its state from stdout.
 probe = []
+# Standalone comparison build, with its own data and no browser extensions.
+clean = []
 
 [build-dependencies]
 winresource = "0.1.34"

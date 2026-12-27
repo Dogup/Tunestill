@@ -195,6 +195,85 @@ test("play during the fade brings the volume back at once", () => {
   assert.deepEqual([p.loud.v, p.did("pause").length], [62, 0]);
 });
 
+test("a stream failure still reports the last audible fraction of a second", () => {
+  const p = page();
+  p.fire("playing"); p.pass(100);
+  p.video.currentTime = 48.875;
+  p.fire("timeupdate", { target: p.video });
+  Object.assign(p.video, { currentTime: 0, readyState: 0, paused: true });
+  p.fire("timeupdate", { target: p.video });
+  p.found[".ytp-error-content-wrap-reason"] = { innerText: "Something went wrong" };
+  p.fire("emptied", { target: p.video });
+  assert.equal(p.sent.at(-1).error, true, "no wait for a throttled background timer");
+  assert.equal(p.sent.at(-1).t, 48.875);
+  p.go("/watch?v=aaaaaaaaaaa");
+  p.state.dead = { status: "ERROR", reason: "Unavailable" };
+  p.fire("pause"); p.pass(100); p.wait(1500); p.pass(1500); p.pass(100);
+  assert.equal(p.sent.at(-1).id, "aaaaaaaaaaa");
+  assert.equal(p.sent.at(-1).t ?? 0, 0, "never borrow the old video's position");
+});
+
+test("pause reaches the media element even if YouTube is still seeking", () => {
+  const p = page();
+  p.video.pause = () => { p.video.paused = true; };
+  p.video.seeking = true;
+  p.run({ cmd: "pause" });
+  assert.equal(p.video.paused, true);
+  p.video.paused = false;
+  p.fire("playing");
+  p.keys.pause();
+  assert.equal(p.video.paused, true);
+});
+
+test("a late autoplay request cannot override a pause after a hidden seek", () => {
+  for (const action of ["resume", "key", "next", "visible", "other"]) {
+    const p = page();
+    p.w.document.hidden = true;
+    p.video.pause = () => { p.video.paused = true; };
+    p.fire("playing");
+    p.run({ cmd: "pause" });
+    p.run({ cmd: "seek", t: 50 });
+    p.video.paused = false;
+    p.fire("play", { target: p.video });
+    assert.ok(p.video.paused, "late autoplay must stay silent");
+    if (action === "resume") p.run({ cmd: "resume" });
+    if (action === "key") p.keys.play();
+    if (action === "next") p.run({ cmd: "next" });
+    if (action === "visible") p.w.document.hidden = false;
+    if (action === "other") p.found["#movie_player"].getVideoData = () => ({ video_id: "aaaaaaaaaaa" });
+    p.video.paused = false;
+    p.fire("play", { target: p.video });
+    assert.equal(p.video.paused, false, action);
+  }
+});
+
+test("a failed seek or an ad cannot move the last audible position", () => {
+  const p = page();
+  p.fire("timeupdate", { target: p.video });
+  p.video.currentTime = 125; p.video.seeking = true; p.fire("timeupdate", { target: p.video });
+  p.video.seeking = false; p.state.ad = true; p.video.currentTime = 3; p.fire("timeupdate", { target: p.video });
+  p.state.ad = false;
+  Object.assign(p.video, { currentTime: 0, paused: true });
+  p.found[".ytp-error-content-wrap-reason"] = { innerText: "Something went wrong" };
+  p.fire("pause"); p.pass(100);
+  assert.equal(p.sent.at(-1).t, 42);
+});
+
+test("seeking and landing are reported immediately even on a hidden player", () => {
+  const p = page();
+  p.w.document.hidden = true;
+  Object.assign(p.video, { currentTime: 210, seeking: true, readyState: 4 });
+  p.fire("seeking", { type: "seeking", target: p.video });
+  assert.equal(p.sent.at(-1).stuck, true, "a changed clock alone is not playback");
+  p.video.seeking = false;
+  p.fire("seeked", { type: "seeked", target: p.video });
+  assert.equal(p.sent.at(-1).stuck, false);
+  p.video.paused = true;
+  p.video.seeking = true;
+  p.fire("seeking", { type: "seeking", target: p.video });
+  assert.equal(p.sent.at(-1).stuck, false, "a paused seek must not trigger recovery");
+});
+
 test("reports being stuck on a slow line, and YouTube's own reason on an error", () => {
   const p = page();
   p.video.readyState = 2; p.fire("waiting"); p.flush();
@@ -470,6 +549,43 @@ test("a song that broke off while browsing starts over in the player, not by lea
   assert.equal(p.did("seek").length, 0, "there is no sound yet");
   p.video.currentTime = 0.6; p.fire("timeupdate"); p.fire("timeupdate");
   assert.deepEqual(p.did("seek"), [["seek", 95.7, true]], "back to where it was, once");
+});
+
+test("a real stall asks the player for the same position once, even with several waiting events", () => {
+  const p = page();
+  p.fire("playing"); p.fire("timeupdate", { target: p.video });
+  p.video.readyState = 2;
+  p.fire("waiting", { target: p.video });
+  p.pass(1400);
+  p.fire("waiting", { target: p.video });
+  assert.equal(p.did("seek").length, 0);
+  p.pass(1200);
+  assert.deepEqual(p.did("seek"), [["seek", 42, true]]);
+  p.fire("waiting", { target: p.video }); p.pass(5000);
+  assert.equal(p.did("seek").length, 1);
+  p.video.readyState = 4;
+  p.fire("playing"); p.video.currentTime = 52; p.fire("timeupdate", { target: p.video });
+  p.video.readyState = 2; p.fire("waiting", { target: p.video }); p.pass(2600);
+  assert.deepEqual(p.did("seek").at(-1), ["seek", 52, true]);
+});
+
+test("a recovered stream, a user action or an unrelated video cancels stall recovery", () => {
+  for (const change of ["recovered", "paused", "seek", "next", "ad", "seeking", "other", "moving", "new"]) {
+    const p = page();
+    p.fire("playing"); p.fire("timeupdate", { target: p.video });
+    p.video.readyState = 2;
+    p.fire("waiting", { target: change === "other" ? {} : p.video });
+    if (change === "recovered") { p.video.readyState = 4; p.fire("playing"); }
+    if (change === "paused") p.video.paused = true;
+    if (change === "seek") p.run({ cmd: "seek", t: 81 });
+    if (change === "next") p.run({ cmd: "next" });
+    if (change === "ad") p.state.ad = true;
+    if (change === "seeking") p.video.seeking = true;
+    if (change === "moving") p.video.currentTime += 1;
+    if (change === "new") p.found["#movie_player"].getVideoData = () => ({ video_id: "bbbbbbbbbbb" });
+    p.pass(3000);
+    assert.equal(p.did("seek").length, change === "seek" ? 1 : 0, change);
+  }
 });
 
 test("when the connection is back, a waiting song asks for its data at once", () => {

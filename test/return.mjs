@@ -61,10 +61,36 @@ try {
   a.say("state " + JSON.stringify({ type: "state", id, t: 1234.2, d: 3600, playing: true }));
   assert.ok(await a.until((n) => !n.waking && !n.on && n.track?.playing && Math.abs(n.track.t - 1234.2) < .5, 2000), "hide only when playback reaches the bookmark");
   a.say("state " + JSON.stringify({ type: "state", id, t: 1234.2, d: 3600, playing: false }));
-  assert.ok(await a.until((n) => !n.track?.playing, 2000));
+  assert.ok(await a.until((n) => !n.track?.playing && !n.on, 2000), "paused page stays hidden");
   await quit();
   assert.equal(read("history.json")[0].resume, 1234);
   console.log("PASS  WebView2 deck resumes at the saved second and survives a failed first play");
+
+  await launch();
+  const report = (t, extra = {}) => a.say("state " + JSON.stringify({ type: "state", id, d: 3600, playing: true, t, ...extra }));
+  report(120);
+  assert.ok(await a.until(n => n.track?.playing, 2500));
+  a.say({ cmd: "seek", t: 2300 });
+  report(2300, { stuck: true });
+  a.say({ cmd: "seek", t: 460 });
+  report(2300);
+  report(460, { stuck: true });
+  assert.ok(await a.until(n => n.waking && n.track?.t === 460, 3500), "only the latest stalled target should reopen");
+  await quit();
+
+  // The offline navigation above will fail asynchronously. Test pause on
+  // its own player so a late navigation event cannot masquerade as a retry.
+  await launch();
+  report(460.3);
+  assert.ok(await a.until(n => n.track?.playing && !n.waking && !n.track.stuck, 2000));
+  a.say({ cmd: "seek", t: 1520 });
+  report(1520, { stuck: true });
+  a.say({ cmd: "toggle" });
+  report(1520, { playing: false });
+  await pause(1500);
+  assert.ok(!a.now.waking && !a.now.track?.playing, "pause cancels a pending retry");
+  await quit();
+  console.log("PASS  a delayed seek honors the last click and never undoes pause");
 
   await launch();
   a.say({ cmd: "forget" });

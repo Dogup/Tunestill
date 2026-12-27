@@ -113,6 +113,13 @@ await check("arrows move, Enter chooses and closes the deck", async () => {
 });
 await check("in the deck the wheel does not change the volume and a card does not drag the window", async () => {
   await a.key("d"); await pause(450);
+  // Exercise a drag wholly inside one row. Scrolling across a boundary can
+  // otherwise mask an accidental play command depending on frame timing.
+  const [x, y] = await a.js("(() => { const r = document.querySelector('.sleeve').getBoundingClientRect(); return [r.x + 18, r.y + r.height / 2]; })()");
+  await a.mouse("mousePressed", x, y, { button: "left", buttons: 1, clickCount: 1 });
+  await a.mouse("mouseMoved", x + 32, y, { buttons: 1 });
+  await a.mouse("mouseReleased", x + 32, y, { button: "left", clickCount: 1 });
+  assert.deepEqual(await a.sent(), []);
   await a.mouse("mouseWheel", 200, 250, { deltaX: 0, deltaY: 120 });
   await a.mouse("mousePressed", 200, 130, { button: "left", buttons: 1, clickCount: 1 });
   await a.mouse("mouseMoved", 230, 160, { buttons: 1 });

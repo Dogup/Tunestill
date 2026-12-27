@@ -89,8 +89,10 @@ fn build(f: &Facts) -> muda::Result<Menu> {
     menu.append(&look)?;
     menu.append(&picture)?;
     menu.append(&size)?;
-    menu.append(&tick("autostart", "Start with Windows", true, f.autostart))?;
-    menu.append(&item("extensions", "Open extensions folder", true))?;
+    if !crate::CLEAN {
+        menu.append(&tick("autostart", "Start with Windows", true, f.autostart))?;
+        menu.append(&item("extensions", "Open extensions folder", true))?;
+    }
     menu.append(&line())?;
     menu.append(&item("quit", "Quit Tunestill", true))?;
     Ok(menu)

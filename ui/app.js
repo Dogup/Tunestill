@@ -363,7 +363,17 @@ window.tunestill = {
 
 /* ---------- what the person does ---------- */
 let foldedAt = -Infinity;
+// A drag can begin and end on the same row while the list scrolls. Chromium
+// still sends a click in that case. Never replace the song under the pointer.
+let pressedRow = null;
+document.addEventListener("pointerdown", (e) => {
+  pressedRow = e.button === 0 && e.target.closest("#cards button") ? { x: e.clientX, y: e.clientY } : null;
+});
+document.addEventListener("pointercancel", () => { pressedRow = null; });
 document.addEventListener("click", (e) => {
+  const down = pressedRow;
+  pressedRow = null;
+  if (down && e.detail && e.target.closest("#cards") && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 7) return;
   const b = e.target.closest("[data-cmd], .sleeve, [data-chapter], [data-resume]");
   if (!b) return;
   if (b.dataset.chapter !== undefined) {

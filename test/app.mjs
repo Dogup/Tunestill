@@ -20,11 +20,11 @@ export function start(exe, data, more = {}) {
   app.say = (m) => p.stdin.write((typeof m === "string" ? m : JSON.stringify(m)) + "\n");
   app.until = async (test, ms) => { for (const t = Date.now(); Date.now() - t < ms; await pause(100)) if (app.now && test(app.now)) return true; return false; };
   /** One script per line on the probe's input. */
-  app.ask = async (code, view = "read") => {
+  app.ask = async (code, view = "read", pollMs = 100) => {
     if (/[\r\n]/.test(code)) throw Error("Probe scripts must fit on one line");
     const n = app.answers.length;
     app.say(view + " " + code);
-    for (let i = 0; i < 50 && app.answers.length === n; i++) await pause(100);
+    for (const deadline = Date.now() + 5000; app.answers.length === n && Date.now() < deadline;) await pause(pollMs);
     try { return JSON.parse(app.answers[n]); } catch { return app.answers[n]; }
   };
   app.end = async () => { if (p.exitCode !== null) return p.exitCode === 0; app.say({ cmd: "quit" }); for (let i = 0; i < 40 && p.exitCode === null; i++) await pause(100); const ok = p.exitCode === 0; if (p.exitCode === null) p.kill(); return ok; };

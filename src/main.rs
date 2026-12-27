@@ -20,7 +20,7 @@ use tunestill::{
 use muda::MenuEvent;
 use glass::{On, Pane};
 use os::Front;
-use std::{borrow::Cow, path::{Path, PathBuf}, time::{Duration, Instant}};
+use std::{borrow::Cow, path::PathBuf, time::{Duration, Instant}};
 use tao::{
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
     event::{Event, StartCause, WindowEvent},
@@ -30,6 +30,9 @@ use tao::{
 };
 use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use wry::{MemoryUsageLevel, NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows, http::Response};
+
+const CLEAN: bool = cfg!(feature = "clean");
+const APP_NAME: &str = if CLEAN { "Tunestill Temiz" } else { "Tunestill" };
 
 /// What a program that starts itself again tells the new one.
 const AGAIN: &str = "--again";
@@ -128,6 +131,11 @@ struct App {
     asked_for: Option<String>,
     /// What YouTube last offered after a song that played. A video that cannot be played brings nothing of its own.
     spare: Vec<Song>,
+    /// Only an explicit seek during playback can trigger a fresh watch link.
+    /// The deadline belongs to the last request, never an intermediate one.
+    seeking: Option<(String, f64, Instant)>,
+    /// Shorten the wait for another distant seek on the same failing stream.
+    last_slow_seek: Option<(String, Instant)>,
     /// Where a song that is being opened again has to go on. YouTube starts at 0 when the engine reloads a page by itself.
     resume_at: Option<(String, f64)>,
     /// The player was started over on a page the person is looking around on, and has not come back to this second yet.
@@ -174,8 +182,13 @@ fn browser_args() -> String {
 }
 
 fn data_folder() -> PathBuf {
-    // The program was called Kare until 0.1.1. The sign-in and the settings come along.
-    std::env::var_os("TUNESTILL_DATA").map(PathBuf::from).unwrap_or_else(|| store::take_over(Path::new(&std::env::var_os("LOCALAPPDATA").unwrap_or_default()), "Kare", "Tunestill"))
+    // Probes always get their own explicit test folder. The comparison
+    // build never migrates a profile or shares files with a running player.
+    if (!CLEAN || probing()) && let Some(path) = std::env::var_os("TUNESTILL_DATA") {
+        return PathBuf::from(path);
+    }
+    let local = PathBuf::from(std::env::var_os("LOCALAPPDATA").unwrap_or_default());
+    if CLEAN { local.join(APP_NAME) } else { store::take_over(&local, "Kare", APP_NAME) }
 }
 
 fn probing() -> bool {
@@ -186,17 +199,19 @@ impl App {
     fn new(event_loop: &EventLoop<Ev>, proxy: EventLoopProxy<Ev>) -> Result<Self, Box<dyn std::error::Error>> {
         let data = data_folder();
         let browser = store::take_over(&data, "tarayici", "browser");
-        let added = store::take_over(&data, "uzantilar", "extensions");
-        let _ = std::fs::remove_file(data.join("uzantilar.json")); // belonged to the old place; they are installed again from the new one
-        std::fs::create_dir_all(&added)?;
-        if let Some(dir) = std::env::current_exe()?.parent() {
-            extensions::provide(&dir.join("extensions"), &added);
+        if !CLEAN {
+            let added = store::take_over(&data, "uzantilar", "extensions");
+            let _ = std::fs::remove_file(data.join("uzantilar.json")); // belonged to the old place; they are installed again from the new one
+            std::fs::create_dir_all(&added)?;
+            if let Some(dir) = std::env::current_exe()?.parent() {
+                extensions::provide(&dir.join("extensions"), &added);
+            }
         }
         let settings = Settings::load(&store::take_over(&data, "ayarlar.json", "settings.json"));
         let mode = if std::env::args().any(|a| a == "--widget") { Mode::Widget } else { settings.mode };
         let (w, h) = geometry::size(mode, settings.scale);
         let window = WindowBuilder::new()
-            .with_title("Tunestill")
+            .with_title(APP_NAME)
             .with_window_icon(Icon::from_resource(1, None).ok())
             .with_inner_size(LogicalSize::new(w, h))
             .with_decorations(false)
@@ -212,7 +227,7 @@ impl App {
         let ui = WebViewBuilder::new_with_web_context(&mut context)
             .with_id("ui")
             .with_additional_browser_args(browser_args())
-            .with_browser_extensions_enabled(true)
+            .with_browser_extensions_enabled(!CLEAN)
             .with_profile_name("ui")
             .with_transparent(true)
             .with_devtools(false)
@@ -234,7 +249,7 @@ impl App {
         let tray = tray_icon::Icon::from_rgba(include_bytes!("../assets/tray.rgba").to_vec(), 32, 32)
             .ok()
             .filter(|_| !probing())
-            .and_then(|icon| TrayIconBuilder::new().with_icon(icon).with_tooltip("Tunestill").build().ok());
+            .and_then(|icon| TrayIconBuilder::new().with_icon(icon).with_tooltip(APP_NAME).build().ok());
 
         let p = proxy.clone();
         let taskbar = taskbar::Buttons::new(window.hwnd(), move |told| { let _ = p.send_event(Ev::Taskbar(told)); });
@@ -245,7 +260,7 @@ impl App {
         let mut app = Self {
             window, ui, youtube: None, waiting: None, leave_at: None, proxy, data, mode, small: mode, stage: Stage::new(mode, false), page_on: None,
             track, heard_at: Instant::now(), leaving: Vec::new(), repeat: None, muted: false, loud_at: None, marks: Default::default(), history, forgotten: None, position_known: false,
-            sleep: Sleep::Off, told_minutes: None, told_title: String::new(), rescue: Rescue::default(), retry_at: None, retries: 0, by_itself: false, asked_for: None, spare: Vec::new(), resume_at: None, mending: None, skipped: 0, dozing_until: None, chose_at: None, quiet_until: None, tray_at: None,
+            sleep: Sleep::Off, told_minutes: None, told_title: String::new(), rescue: Rescue::default(), retry_at: None, retries: 0, by_itself: false, asked_for: None, spare: Vec::new(), seeking: None, last_slow_seek: None, resume_at: None, mending: None, skipped: 0, dozing_until: None, chose_at: None, quiet_until: None, tray_at: None,
             saved_at: Instant::now(), born: Instant::now(), leaving_for_good: false, dirty: false, raised: false, glide: None, glass: None, cut: Cut::default(), off: Point { x: 0, y: 0 }, deck: false, cards: 0, broken_at: None, shape_at: None, settings, tray, taskbar,
         };
         let p = app.proxy.clone();
@@ -263,6 +278,7 @@ impl App {
     }
 
     fn enter(&mut self, mode: Mode) {
+        if mode == Mode::Browse { self.seeking = None; }
         if self.mode != mode {
             self.clear_away();
         }
@@ -543,7 +559,7 @@ impl App {
             .with_id("youtube")
             .with_environment(self.ui.environment())
             .with_additional_browser_args(browser_args())
-            .with_browser_extensions_enabled(true)
+            .with_browser_extensions_enabled(!CLEAN)
             .with_devtools(false)
             .with_focused(false)
             .with_initialization_script_for_main_only(format!("window.__tunestillStart={{volume:{},muted:{}}};\n{}", self.settings.volume, self.muted, include_str!("../ui/youtube.js")), true)
@@ -577,7 +593,13 @@ impl App {
             std::thread::spawn(move || { std::thread::sleep(Duration::from_millis(600)); let _ = p.send_event(Ev::Unreachable); });
         });
         let p = self.proxy.clone();
-        let started = extensions::sync(&view.webview(), self.data.join("extensions"), self.data.join("extensions.json"), move |o| { let _ = p.send_event(Ev::Extensions(o)); });
+        let ready = move |o| { let _ = p.send_event(Ev::Extensions(o)); };
+        let started = if CLEAN {
+            ready(extensions::Outcome { fresh: false, failed: Vec::new() });
+            Ok(())
+        } else {
+            extensions::sync(&view.webview(), self.data.join("extensions"), self.data.join("extensions.json"), ready)
+        };
         let p = self.proxy.clone();
         watch_deaths(&view, move |whole| { let _ = p.send_event(if whole { Ev::EngineDied } else { Ev::PageDied }); });
         self.youtube = Some(view);
@@ -647,7 +669,13 @@ impl App {
             let on = !track.playing;
             if let Some(t) = self.hold() { t.playing = on; }
             if on { self.stage.go(); } else { self.stage.halt(Instant::now()); }
-            if !on { self.remember_position(); }
+            if !on {
+                self.remember_position();
+            } else {
+                // A seek made while paused may still be waiting for its data.
+                // Arm recovery only after an explicit request to play.
+                self.seek(self.now_at());
+            }
             self.page(&if on { PageCommand::Resume } else { PageCommand::Pause });
         } else {
             let wake = self.stage.toggled();
@@ -659,10 +687,33 @@ impl App {
     }
 
     fn seek(&mut self, to: f64) {
-        self.resume_at = None;
         self.position_known = true;
-        if let Some(t) = self.hold() { t.t = if t.d > 0.0 { to.clamp(0.0, t.d) } else { to.max(0.0) }; }
+        let restarting = self.stage.waking() && self.resume_at.is_some();
+        let playing = self.mode != Mode::Browse && self.stage.started() && !self.stage.halted();
+        let Some(t) = self.hold() else { return };
+        let distant = (t.t - to).abs() > 60.0;
+        t.t = if t.d > 0.0 { to.clamp(0.0, t.d) } else { to.max(0.0) };
+        let (id, at) = (t.id.clone(), t.t);
+        let guard = playing && t.playing && !t.ad && !t.live && !t.error && (t.d <= 0.0 || at + 1.0 < t.d);
+        let recent = self.last_slow_seek.as_ref().is_some_and(|(song, when)| *song == id && when.elapsed() < Duration::from_secs(60));
+        let wait = Duration::from_millis(if distant && recent { 500 } else { 1200 });
+        self.seeking = guard.then(|| (id.clone(), at, Instant::now() + wait));
+        self.resume_at = restarting.then_some((id, at));
         self.tell_ui(None);
+    }
+
+    /// YouTube can leave a seek waiting for data for almost a minute.
+    /// Reopen once at the requested time, only after a confirmed stall.
+    fn finish_seek(&mut self) {
+        let Some((id, at, _)) = self.seeking.take() else { return };
+        if self.mode == Mode::Browse || self.stage.halted() || !self.stage.started() { return; }
+        let Some(t) = self.track.as_mut() else { return };
+        if t.id != id || !t.playing || !t.stuck || t.ad || t.live || t.error { return; }
+        t.t = at;
+        self.resume_at = None;
+        self.last_slow_seek = Some((id, Instant::now()));
+        self.note_break("seek stalled, reopened at target");
+        self.again(true);
     }
 
     fn next(&mut self) {
@@ -811,7 +862,15 @@ impl App {
         // watch link. The first playback report will seek to the same saved time.
         let at = self.now_at();
         let pending = self.resume_at.as_ref().is_some_and(|(id, _)| self.track.as_ref().is_some_and(|t| t.id == *id));
-        let Some(address) = self.shown_address(if by_itself && pending { 0.0 } else { at }) else { return };
+        // Watch links use whole seconds. Round a recovery to the nearest second
+        // instead of always replaying the beginning of the interrupted second.
+        let start = match (by_itself, pending) {
+            (true, true) => 0.0,
+            (true, false) if self.track.as_ref().is_some_and(|t| t.d > 0.0 && at.round() >= t.d) => at.floor(),
+            (true, false) => at.round(),
+            _ => at,
+        };
+        let Some(address) = self.shown_address(start) else { return };
         self.by_itself = by_itself;
         self.resume_at = self.track.as_ref().map(|t| (t.id.clone(), at));
         self.retry_at = None;
@@ -825,26 +884,40 @@ impl App {
 
     /// YouTube gave up on the song. It is opened again as long as that brings more music; after that the person decides.
     fn failed(&mut self, mut new: Track) {
-        if new.gone { return self.skip(new); }
+        if new.gone { self.seeking = None; return self.skip(new); }
         // The same error panel is reported every ten seconds, even after we gave up.
         if !self.stage.waking() && self.track.as_ref().is_some_and(|t| t.id == new.id && t.error && t.reason == new.reason) { return; }
-        if self.rescue.from_old_page(Instant::now()) { return; }
+        if self.seeking.is_none() && self.rescue.from_old_page(Instant::now()) { return; }
         // It broke off while the sound was going down for the night, so the night has begun.
         if self.dozing_until.take().is_some_and(|t| t > Instant::now()) { return self.rest(); }
         // While paused it is nobody's concern: the broken page goes, and play opens the song again where it was.
         let stopped = self.stage.stopped_by_person(Instant::now());
         if self.mode != Mode::Browse && stopped { return self.rest(); }
-        if let Some(l) = self.settings.last.as_ref().filter(|l| l.id == new.id) { (new.t, new.d) = (l.t, l.d); }
+        // On failure the page may still have the exact media clock. The
+        // periodic settings snapshot can lag by a full ten seconds.
+        if let Some(l) = self.settings.last.as_ref().filter(|l| l.id == new.id) {
+            new.d = l.d;
+            if new.t <= 0.0 || (l.d > 0.0 && new.t > l.d) {
+                new.t = self.track.as_ref().filter(|t| t.id == new.id && t.playing && !t.stuck && !t.ad)
+                    .map_or(l.t, |_| self.now_at());
+            }
+        }
         // The page can fail before reporting its first second. Retrying must still use
         // the requested time and playlist, even if the error only carried a video id.
         if let Some((id, at)) = &self.resume_at && *id == new.id {
             new.t = *at;
-            if let Some(old) = self.track.as_ref().filter(|t| t.id == *id) {
-                if new.list.is_none() { new.list = old.list.clone(); }
-                if new.title.is_empty() { (new.title, new.author) = (old.title.clone(), old.author.clone()); }
-            }
         }
+        // A failed seek has no audible checkpoint at its destination yet.
+        if let Some((id, at, _)) = self.seeking.take() && id == new.id { new.t = at; }
         let again = !stopped && self.rescue.broke(&new.id);
+        // A broken player may send an incomplete error report. Keep this
+        // recording's context while the fresh page catches up.
+        if let Some(old) = self.track.as_ref().filter(|t| t.id == new.id) {
+            if new.list.is_none() { new.list = old.list.clone(); }
+            if new.title.is_empty() { (new.title, new.author) = (old.title.clone(), old.author.clone()); }
+            if new.next.is_empty() { new.next = old.next.clone(); }
+            (new.volume, new.muted, new.repeat) = (old.volume, old.muted, old.repeat);
+        }
         self.track = Some(new);
         self.note_break(if again { "YouTube broke it off, opened again" } else { "YouTube broke it off, left alone" });
         if again && self.mode == Mode::Browse {
@@ -937,6 +1010,7 @@ impl App {
 
     /// The person wants to hear something, so neither the night nor a lost connection has a say any more.
     fn stay_awake(&mut self) {
+        self.seeking = None;
         (self.dozing_until, self.retry_at, self.retries, self.by_itself, self.resume_at, self.mending) = (None, None, 0, false, None, None);
     }
 
@@ -974,16 +1048,28 @@ impl App {
             self.position_known = false;
         }
         if new.error { return self.failed(new); }
+        if let Some((id, at, _)) = &self.seeking {
+            if new.id != *id || new.ad || new.stop || !new.playing || new.live {
+                self.seeking = None;
+            } else if new.stuck {
+                new.t = *at;
+            } else if (new.t - at).abs() < 3.0 {
+                self.seeking = None;
+            } else {
+                // A report from before a second click must not win the race.
+                return;
+            }
+        }
         if new.stop && !new.playing && !self.stage.waking() && !self.stage.halted() { self.stage.halt(Instant::now()); }
         // The sound has gone down and stopped: from now on this silence is wanted.
         if !new.playing && self.dozing_until.take_if(|_| !self.stage.waking()).is_some() { self.stage.halt(Instant::now()); }
         if new.playing && !new.ad && !new.stuck && new.t > 0.0 {
             self.position_known = true;
             if self.mending.is_some_and(|at| new.t + 1.0 >= at) { self.mending = None; }
-            if let Some((id, at)) = self.resume_at.take() && id == new.id && new.t + 5.0 < at {
+            if let Some((id, at)) = self.resume_at.take() && id == new.id && (new.t - at).abs() > 5.0 {
                 self.page(&PageCommand::Seek { t: at });
-                // The first bytes were for the start of the recording. Wait for
-                // playback at the requested position before hiding the page.
+                // A fresh page may have started at zero, or at the previous
+                // seek. Keep the page awake until the latest position plays.
                 new.t = at;
                 new.stuck = true;
             }
@@ -1066,6 +1152,7 @@ impl App {
 
     /// `gently`: the song is still going, so the sound goes down before it stops.
     fn fall_asleep(&mut self, gently: bool) {
+        self.seeking = None;
         self.sleep = Sleep::Off;
         self.retry_at = None;
         if gently && self.track.as_ref().is_some_and(|t| t.playing) {
@@ -1081,6 +1168,7 @@ impl App {
 
     /// Nothing has played for a long time: the YouTube page is closed and its memory given back.
     fn rest(&mut self) {
+        self.seeking = None;
         self.save(true);
         (self.youtube, self.page_on) = (None, None);
         self.stage.rest();
@@ -1133,7 +1221,7 @@ impl App {
         let title = self.track.as_ref().map_or("", |t| t.title.as_str());
         if self.told_title == title { return; }
         self.told_title = title.to_owned();
-        let name = if title.is_empty() { "Tunestill".to_owned() } else { format!("{} - Tunestill", tunestill::song::short(title, 100)) };
+        let name = if title.is_empty() { APP_NAME.to_owned() } else { format!("{} - {APP_NAME}", tunestill::song::short(title, 100)) };
         self.window.set_title(&name);
         if let Some(tray) = &self.tray { let _ = tray.set_tooltip(Some(&name)); }
     }
@@ -1235,7 +1323,7 @@ impl App {
 
     fn menu(&self, tray: bool) {
         menu::show(self.window.hwnd(), &menu::Facts {
-            settings: &self.settings, mode: self.mode, track: self.track.as_ref(), sleep: self.sleep.choice(), autostart: os::starts_with_windows(),
+            settings: &self.settings, mode: self.mode, track: self.track.as_ref(), sleep: self.sleep.choice(), autostart: !CLEAN && os::starts_with_windows(),
             tray, active: self.active(), mix: !self.chapters().is_empty(),
         });
     }
@@ -1296,12 +1384,12 @@ impl App {
             // Choosing how clear the glass is means wanting glass.
             _ if id.starts_with("blur:") => if let Ok(percent) = id[5..].parse() { self.settings.blur = percent; self.set_glass(true); },
             _ if id.starts_with("opacity:") => if let Ok(percent) = id[8..].parse() { self.settings.opacity = percent; self.set_glass(true); },
-            "autostart" => {
+            "autostart" if !CLEAN => {
                 let on = !os::starts_with_windows();
                 let done = os::start_with_windows(on);
                 self.tell_ui(Some(match (done, on) { (false, _) => "The setting could not be changed", (_, true) => "Tunestill now starts with Windows", _ => "Tunestill no longer starts by itself" }));
             }
-            "extensions" => os::open_folder(&self.data.join("extensions")),
+            "extensions" if !CLEAN => os::open_folder(&self.data.join("extensions")),
             "quit" => return true,
             _ => {}
         }
@@ -1327,6 +1415,7 @@ impl App {
             self.leave_at = None;
             if let (Some(view), Some(to)) = (&self.youtube, self.waiting.take()) { let _ = view.load_url(&to); }
         }
+        if self.seeking.as_ref().is_some_and(|s| s.2 <= now) { self.finish_seek(); }
         if due(self.retry_at) {
             self.retry_at = None;
             if self.mode != Mode::Browse && self.track.as_ref().is_some_and(|t| t.error) { self.again(true); }
@@ -1339,7 +1428,7 @@ impl App {
         let mut rest = self.stage.rest_at().filter(|_| self.youtube.is_some() && self.waiting.is_none());
         if due(rest) { self.rest(); rest = None; }
         let minute = self.sleep.alarm().map(|at| at.min(now + Duration::from_secs(20)));
-        [self.leave_at, self.retry_at, self.shape_at, minute, self.stage.give_up_at(), rest, self.slide()].into_iter().flatten().min()
+        [self.leave_at, self.retry_at, self.seeking.as_ref().map(|s| s.2), self.shape_at, minute, self.stage.give_up_at(), rest, self.slide()].into_iter().flatten().min()
     }
 
     fn handle(&mut self, ev: Ev) -> bool {
@@ -1354,6 +1443,7 @@ impl App {
             Ev::UiDied => { let _ = self.ui.reload(); } // it asks for everything it shows once it is ready
             Ev::EngineDied => return self.engine_died(),
             Ev::PageLoading => {
+                self.seeking = None;
                 self.stage.page_loading();
                 if let Some(t) = self.hold() { (t.playing, t.stuck) = (false, false); }
                 self.light();
@@ -1468,7 +1558,7 @@ fn main() {
     if !probing() {
         let p = proxy.clone();
         if !os::first_copy(std::env::args().any(|a| a == AGAIN), move || { let _ = p.send_event(Ev::Knock); }) { return; }
-        os::renew_start_entry();
+        if !CLEAN { os::renew_start_entry(); }
     }
     let p = proxy.clone();
     let p = std::sync::Mutex::new(p);

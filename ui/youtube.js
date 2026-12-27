@@ -80,6 +80,19 @@
   const likeButton = () => $("ytd-watch-metadata like-button-view-model button");
   const shuffleButton = () => [...document.querySelectorAll("ytd-playlist-panel-renderer #playlist-action-menu button")].at(-1);
 
+  // YouTube clears the media clock before showing an error. Keep a local
+  // checkpoint without sending extra UI updates on every media event.
+  let heard = null;
+  document.addEventListener("timeupdate", (e) => {
+    const v = e.target;
+    if (!v || v.paused || v.ended || v.seeking || v.readyState < 2 || !(v.currentTime > 0)) return;
+    const p = player();
+    if (p?.querySelector("video") !== v || p.classList.contains("ad-showing")) return;
+    const id = quiet(() => p.getVideoData().video_id);
+    if (id) heard = { id, t: v.currentTime, when: Date.now() };
+  }, true);
+  const stoppedAt = (id) => heard?.id === id && Date.now() - heard.when < 30000 ? heard.t : 0;
+
   // A video that cannot be played has no id in the player, only in the address. The player may still
   // speak of the video before, so this has to stand for a moment.
   let refused = { id: null, since: 0 };
@@ -91,7 +104,7 @@
     cancelNavigation();
     // Asking for a sign-in is about the person, not about this video: the next one would ask as well.
     const gone = ["ERROR", "UNPLAYABLE", "LIVE_STREAM_OFFLINE"].includes(why.status);
-    return { type: "state", id, volume: quiet(() => p.getVolume(), 100), muted: quiet(() => p.isMuted(), false), next: upcoming(p), playing: false, error: true, gone, reason: String(why.reason ?? "").trim() };
+    return { type: "state", id, t: stoppedAt(id), volume: quiet(() => p.getVolume(), 100), muted: quiet(() => p.isMuted(), false), next: upcoming(p), playing: false, error: true, gone, reason: String(why.reason ?? "").trim() };
   }
 
   function read() {
@@ -110,11 +123,11 @@
       id: data.video_id,
       title: data.title || "",
       author: data.author || "",
-      t: ad ? 0 : quiet(() => p.getCurrentTime(), 0),
+      t: ad ? 0 : reason ? stoppedAt(data.video_id) : quiet(() => p.getCurrentTime(), 0),
       d: quiet(() => p.getDuration(), 0),
       playing: !v.paused && !v.ended,
       ad,
-      stuck: !v.paused && !v.ended && v.readyState < 3,
+      stuck: !v.paused && !v.ended && (v.readyState < 3 || !!v.seeking),
       live: !!data.isLive,
       muted: quiet(() => p.isMuted(), false),
       volume: fading ? fading.from : quiet(() => p.getVolume(), 100),
@@ -137,18 +150,32 @@
 
   // Events come in bunches: one report for each bunch, never put off by the next one.
   let timer = 0;
+  function flush() {
+    timer = 0;
+    const now = read();
+    if (going && now?.id === going.id && videoId() === going.id) cancelNavigation();
+    if (now) send(now);
+  }
   function report() {
-    timer ||= setTimeout(() => {
-      timer = 0;
-      const now = read();
-      if (going && now?.id === going.id && videoId() === going.id) cancelNavigation();
-      if (now) send(now);
-    }, 60);
+    timer ||= setTimeout(flush, 60);
+  }
+  // A hidden page can delay a timer by a second. An actual error can be
+  // handed off immediately. Ordinary pauses and track changes still coalesce.
+  function mediaEvent(e) {
+    const v = e.target;
+    // Seeks need an immediate start/finish signal. A background timer
+    // can be a second late and make a completed seek look stalled.
+    const seek = e.type === "seeking" || e.type === "seeked" || e.type === "playing";
+    if (v && v === player()?.querySelector("video") &&
+        (seek || (v.paused && v.currentTime === 0 && $(".ytp-error-content-wrap-reason")?.innerText?.trim()))) {
+      clearTimeout(timer);
+      flush();
+    } else report();
   }
 
   // Media events do not bubble, but they can be caught on the way down.
-  for (const e of ["playing", "waiting", "pause", "ended", "seeked", "durationchange", "volumechange", "ratechange", "emptied"]) {
-    document.addEventListener(e, () => report(), true);
+  for (const e of ["playing", "waiting", "pause", "ended", "seeking", "seeked", "durationchange", "volumechange", "ratechange", "emptied"]) {
+    document.addEventListener(e, mediaEvent, true);
   }
 
   // "playing" often comes while the time still stands at 0, and YouTube may start a video over.
@@ -268,11 +295,32 @@
     if (p.getCurrentTime() < t) p.seekTo(t, true);
   }, true);
 
-  // YouTube asks again only every half minute or so.
-  addEventListener("online", () => setTimeout(() => {
-    const p = player(), v = p?.querySelector("video");
-    if (v && !v.paused && !v.ended && v.readyState < 3) p.seekTo(p.getCurrentTime(), true);
-  }, 800));
+  // Give short waits time to resolve. If playback really stopped, ask the
+  // player for this exact position once. Respect pauses and user seeks.
+  let stalled = 0, retried = null;
+  function cancelWait() {
+    clearTimeout(stalled);
+    stalled = 0;
+  }
+  function checkWait(v, online) {
+    const id = current(), at = v?.currentTime;
+    if (!id || !v || v !== player()?.querySelector("video") || v.paused || v.ended || v.seeking || v.readyState >= 3) return;
+    if (!online && (stalled || heard?.id !== id || !at || (retried?.id === id && Math.abs(retried.at - at) < 1))) return;
+    cancelWait();
+    stalled = setTimeout(() => {
+      stalled = 0;
+      const p = player();
+      if (p?.querySelector("video") !== v || current() !== id || p.classList.contains("ad-showing")) return;
+      if (v.paused || v.seeking || v.ended || v.readyState >= 3 || Math.abs(v.currentTime - at) > 0.2) return;
+      retried = { id, at };
+      p.seekTo(p.getCurrentTime(), true);
+    }, online ? 800 : 2400);
+  }
+  document.addEventListener("waiting", (e) => checkWait(e.target, false), true);
+  for (const event of ["playing", "pause", "seeking", "emptied"]) {
+    document.addEventListener(event, (e) => { if (e.target === player()?.querySelector("video")) cancelWait(); }, true);
+  }
+  addEventListener("online", () => checkWait(player()?.querySelector("video"), true));
 
   // What may happen while the sound goes down without calling off the sleep.
   const calm = ["volume", "hush", "loop", "like", "shuffle"];
@@ -281,11 +329,25 @@
     clearTimeout(going?.timer);
     going = null;
   }
+  // A recently reopened watch page may issue a second play request a
+  // moment after a successful pause. Keep the last choice for this element
+  // until the listener resumes, switches songs or uses the YouTube page.
+  let held = null;
+  document.addEventListener("play", (e) => {
+    if (!held || held.video !== e.target) return;
+    if (!document.hidden || held.id !== current()) { held = null; return; }
+    if (!e.target.paused) e.target.pause?.();
+  }, true);
   const run = {
-    resume(p) { p.playVideo(); },
-    pause(p) { p.pauseVideo(); },
+    resume(p) { held = null; p.playVideo(); },
+    pause(p) {
+      const v = p.querySelector("video");
+      held = { video: v, id: current() };
+      p.pauseVideo();
+      if (v && !v.paused && (v.seeking || v.readyState < 3)) v.pause?.();
+    },
     seek(p, m) { back = null; p.seekTo(m.t, true); },
-    skip(p, m) { p.seekTo(Math.max(0, p.getCurrentTime() + m.by), true); },
+    skip(p, m) { back = null; p.seekTo(Math.max(0, p.getCurrentTime() + m.by), true); },
     volume(p, m) { hushed = false; if (p.isMuted()) p.unMute(); if (fading) fading.from = m.v; else p.setVolume(m.v); keepVolume(m.v, false); },
     hush(p, m) { hushed = m.on; if (m.on) p.mute(); else p.unMute(); keepVolume(m.v, m.on); },
     loop(p, m) { p.querySelector("video").loop = m.on; },
@@ -353,11 +415,11 @@
   let stopped = false; // with a key of the keyboard or the headphones
   document.addEventListener("playing", () => { stopped = false; }, true);
   function mediaKeys() {
-    const key = (name, f) => quiet(() => navigator.mediaSession.setActionHandler(name, () => { const p = player(); if (p) { endFade(p); f(p); report(); } }));
-    key("pause", (p) => { stopped = true; p.pauseVideo(); });
-    key("play", (p) => { stopped = false; p.playVideo(); });
+    const key = (name, f) => quiet(() => navigator.mediaSession.setActionHandler(name, () => { const p = player(); if (p) { cancelWait(); endFade(p); f(p); report(); } }));
+    key("pause", (p) => { stopped = true; run.pause(p); });
+    key("play", (p) => { stopped = false; run.resume(p); });
     for (const [key, name] of [["nexttrack", "next"], ["previoustrack", "prev"]]) {
-      quiet(() => navigator.mediaSession.setActionHandler(key, () => { const p = player(); if (p) { keyed = Date.now(); endFade(p); run[name](p); } }));
+      quiet(() => navigator.mediaSession.setActionHandler(key, () => { const p = player(); if (p) { held = null; keyed = Date.now(); endFade(p); run[name](p); } }));
     }
   }
   document.addEventListener("playing", () => { mediaKeys(); setTimeout(mediaKeys, 1500); }, true);
@@ -368,7 +430,15 @@
         const p = player();
         if (!p && (m.cmd === "volume" || m.cmd === "hush")) keepVolume(m.v, !!m.on);
         if (!p && m.cmd === "search") search(m.text);
-        if (p && Object.hasOwn(run, m.cmd)) { if (!calm.includes(m.cmd)) endFade(p); run[m.cmd](p, m); report(); }
+        if (p && Object.hasOwn(run, m.cmd)) {
+          if (!calm.includes(m.cmd)) {
+            if (!["pause", "seek", "skip"].includes(m.cmd)) held = null;
+            cancelWait();
+            endFade(p);
+          }
+          run[m.cmd](p, m);
+          report();
+        }
       },
     }),
   });

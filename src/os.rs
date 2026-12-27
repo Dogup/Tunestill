@@ -17,14 +17,15 @@ use windows::{
 
 /// Second copies knock on the first one and leave. `patient`: the first one is just about to close, so wait for that.
 pub fn first_copy(patient: bool, on_knock: impl Fn() + Send + 'static) -> bool {
+    let name = if crate::CLEAN { w!("Local\\Tunestill.Clean.goster") } else { w!("Local\\Kare.goster") };
     for _ in 0..if patient { 100 } else { 0 } {
-        let Ok(event) = (unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("Local\\Kare.goster")) }) else { break };
+        let Ok(event) = (unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, name) }) else { break };
         let _ = unsafe { CloseHandle(event) };
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
     unsafe {
         // Keeps the name it had in the first builds, so a new copy never runs beside an old one on the same data.
-        let Ok(event) = CreateEventW(None, false, false, w!("Local\\Kare.goster")) else { return true };
+        let Ok(event) = CreateEventW(None, false, false, name) else { return true };
         if GetLastError() == ERROR_ALREADY_EXISTS {
             let _ = SetEvent(event);
             return false;
