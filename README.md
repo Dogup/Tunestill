@@ -1,15 +1,15 @@
-# Tunestill · 0.1.9 Preview 4 Clean
+# Tunestill · 0.1.9 Preview 5 Clean
 
 A small Windows player for YouTube music. Minimise the cover to keep a widget on your desktop.
 
-[Download Preview 4 Clean for Windows x64](https://github.com/Dogup/Tunestill/releases/download/v0.1.9-preview.4/Tunestill-0.1.9-preview.4-Clean-Windows-x64.zip) · [Stable version](https://github.com/Dogup/Tunestill/releases/latest)
+[Download Preview 5 Clean for Windows x64](https://github.com/Dogup/Tunestill/releases/download/v0.1.9-preview.5/Tunestill-0.1.9-preview.5-Clean-Windows-x64.zip) · [Stable version](https://github.com/Dogup/Tunestill/releases/latest)
 
-Extract the ZIP and run **Tunestill Preview 4 Clean.exe**. This preview has its own settings, sign-in and history. It loads no extensions and includes no ad blocker.
+Extract the ZIP and run **Tunestill Preview 5 Clean.exe**. This preview has its own settings, sign-in and history. It loads no extensions and includes no ad blocker.
 
 - Press **V** in the full player to open **Lyrics & design**. Enable **Automatic lyrics · LRCLIB** and click **Apply**. For supported public tracks, Tunestill looks for timed lyrics first. Try **Next match** if available or adjust **Timing**. Use **Colour** and **Patterns** to customise the panel and artwork, including your own PNG.
 - Press **D** to edit upcoming tracks. Pin a song to keep its place during **Shuffle**, drag it to move it or remove it from this queue. **Undo** brings back the last edit. Your YouTube playlist and listening history stay intact.
 - Right-click and enable **Windows media controls** for media keys and Windows playback controls. The player and widget remember their positions separately for different screen layouts.
-- If YouTube cuts off a guest stream, the player tries to resume and no longer stops just because it was the third cut. Interruptions and slow seeks still occur. See [measurements and limitations](docs/recovery-measurements.md).
+- If YouTube cuts off a guest stream, the player tries to resume and no longer stops just because it was the third cut. Interruptions and slow seeks still occur. See the earlier Preview 4 [measurements and limitations](docs/recovery-measurements.md).
 
 The screenshots and resource measurements below are from the stable version.
 
@@ -22,6 +22,12 @@ With frosted glass on, your desktop shines through the pictures:
 *Both pictures are put together from the real interface. The songs, the artwork and the desktop are made up, and the blur is drawn to look as Windows does it.*
 
 Installation and administrator privileges are not required. The executable is unsigned and Windows may display a warning. Tunestill needs Windows 10 or 11 x64 with Microsoft Edge WebView2, which Windows 11 already has. It was tested on Windows 11 only.
+
+## Lyrics in the horizontal player
+
+With the picture on either side, open **Lyrics & design** with **V**. Tick **Automatic lyrics · LRCLIB** and select **Apply**. The player keeps the horizontal layout. Timed lyrics appear over the cover. Click a timed line to jump to it. Scroll the middle column of the settings to reach timing, colours and more options.
+
+If a match is missing, check the message after **Apply**. The player skips searches for private, unlisted and unverified videos. A public track can still lack a matching entry. You can open **YouTube CC** in the lyrics settings to try the video's own captions separately.
 
 ## Why
 
@@ -65,9 +71,9 @@ Closing the window hides Tunestill in the tray and the music goes on. To quit, r
 
 ## Privacy
 
-This preview keeps its own YouTube session, settings and listening history in `%LOCALAPPDATA%\Tunestill Preview 4 Clean`. Clear under Recently played removes history entries and resume positions. Settings retain the current song. The local breaks.txt file records the time, position, interruption category and recovery duration. It omits video IDs.
+This preview keeps its own YouTube session, settings and listening history in `%LOCALAPPDATA%\Tunestill Preview 5 Clean`. Clear under Recently played removes history entries and resume positions. Settings retain the current song. The local breaks.txt file records the time, position, interruption category and recovery duration. It omits video IDs.
 
-Automatic lyrics are off by default. When enabled, the player sends the title and artist of verified public recordings or chapters to LRCLIB. A result stays in memory for the current recording. Timing adjustments and hidden matches are stored locally by recording and chapter. Use **Clear timing & hidden matches**, then **Apply** to remove them. To remove the entire preview profile, quit Preview 4 Clean from the tray first and delete only its own folder.
+Automatic lyrics are off by default. When enabled, the player sends the title and artist of verified public recordings or chapters to LRCLIB. A result stays in memory for the current recording. Timing adjustments and hidden matches are stored locally by recording and chapter. Use **Clear timing & hidden matches**, then **Apply** to remove them. To remove the entire preview profile, quit Preview 5 Clean from the tray first and delete only its own folder.
 
 ## Optional browser remote
 
@@ -86,6 +92,8 @@ Build on Windows x64 with [Rust](https://rustup.rs) and the Visual Studio C++ bu
 ```powershell
 cargo test --lib
 node --test test/*.test.mjs
+node test/side-lyrics.mjs
+node test/studio.mjs
 node test/page.mjs
 ```
 

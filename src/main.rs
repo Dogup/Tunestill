@@ -33,7 +33,7 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIc
 use wry::{MemoryUsageLevel, NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows, http::Response};
 
 const CLEAN: bool = cfg!(feature = "clean");
-const APP_NAME: &str = if CLEAN { "Tunestill Preview 4 Clean" } else { "Tunestill Preview 4" };
+const APP_NAME: &str = if CLEAN { "Tunestill Preview 5 Clean" } else { "Tunestill Preview 5" };
 
 /// What a program that starts itself again tells the new one.
 const AGAIN: &str = "--again";
@@ -1421,7 +1421,7 @@ impl App {
                 self.settings.orbit = orbit;
                 self.settings.folded = false;
                 self.deck = false;
-                if !horizon { self.settings.place = Place::Up; }
+                // Horizon temporarily overrides place(). Keep the listener's cover side.
                 self.enter(self.mode);
                 self.save(true);
             }

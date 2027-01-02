@@ -33,7 +33,7 @@
 [data-lyric-view="wide"][data-place="left"] #verses section{height:100%;mask-image:linear-gradient(transparent,#000 16% 84%,transparent)}
 [data-lyric-view="wide"] #verses section button[data-distance="1"]{opacity:.72;transform:scale(.84);pointer-events:auto}
 [data-lyric-view="wide"] #verses:before{display:none}
-[data-lyric-view="wide"] :is(#turn,#fold),[data-deck] #verses,[data-folded] #verses,#orbit,[data-mode="widget"]:not([data-lyric-view="orbit"]) #verses,[data-place="left"]:not([data-lyric-view="wide"]) #verses,[data-place="right"] #verses{display:none}
+[data-lyric-view="wide"] :is(#turn,#fold),[data-deck] #verses,[data-folded] #verses,#orbit,[data-mode="widget"]:not([data-lyric-view="orbit"]) #verses{display:none}
 [data-lyric-view="orbit"] :is(.peek,.tools,.chips,.controls,.looks,#seek,#line,#level,.blank){display:none!important}
 [data-lyric-view="orbit"] #card .front{border-radius:24px;background:#192431e8;isolation:isolate}
 [data-lyric-view="orbit"] #card .picture{inset:0;opacity:.24;filter:blur(23px)}
@@ -70,7 +70,7 @@
 #studio option{color:black;background:white}
 #studio button:hover{background:#ffffff26}
 #studio button[aria-pressed=true],#studio #save{background:#f6f7f9;color:#141c28;font-weight:600}
-#studio .pages{overflow:auto;scrollbar-width:thin;scrollbar-color:#ffffff56 transparent;padding:0 14px 12px}
+#studio .pages{min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff56 transparent;padding:0 14px 12px}
 #studio label{min-height:35px;justify-content:space-between;border-top:1px solid #ffffff13;padding-block:3px}
 #studio input{max-width:180px;accent-color:#ffb587}
 #studio input[type=range]{appearance:auto;width:46%;height:18px}
@@ -81,6 +81,37 @@
 #studio #warn,#studio #sourceStatus{color:#ffd4aa}
 #studio #styles{max-width:126px}
 [data-lyric-view="wide"][data-place="left"] #studio{inset:0 auto 0 0;width:355px;border-radius:18px}
+/* In the short player only the centre column scrolls. */
+#studio .pages label,#studio input[type=checkbox]{cursor:pointer}
+#studio .pages p{line-height:1.35}
+#studio #sourceStatus{min-height:16px}
+:is([data-place="left"],[data-place="right"]):not([data-lyric-view="wide"]){
+  & #studio{
+    inset:0;display:grid;grid-template-columns:106px minmax(0,1fr) 94px;
+    grid-template-rows:minmax(0,1fr);grid-template-areas:"tabs content actions";
+    padding:9px;gap:8px;
+  }
+  & #studio:not(.compare){background:linear-gradient(112deg,#172431,#1e2938)}
+  & #studio :is(nav,.heading){flex-direction:column;padding:0;align-items:stretch;justify-content:center;gap:5px}
+  & #studio nav{grid-area:tabs}
+  & #studio .heading{grid-area:actions}
+  & #studio .heading b{display:none}
+  & #studio .pages{grid-area:content;padding:0 12px 8px;border-inline:1px solid #ffffff18;scrollbar-gutter:stable}
+  & #studio :is(nav,.heading) button{flex:1 1 0;min-height:0;max-height:36px}
+  & #verses{inset:0;z-index:1;background:linear-gradient(160deg,#09101599,#0c1323e6);backdrop-filter:blur(12px)}
+  &[data-place="left"] #verses{right:var(--panel);border-radius:0 16px 16px 0}
+  &[data-place="right"] #verses{left:var(--panel);border-radius:16px 0 0 16px}
+  & #verses section{height:100%}
+  & #verses section button{font-size:clamp(13px,calc(var(--lyricSize) * .75),18px);padding:4px 13px;text-align:center}
+  & #verses:not(.plain) section button.current{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}
+  & #studio #sourceStatus{margin-bottom:16px}
+  & #card .front:has(#verses:not([hidden])) .tools{width:208px;height:28px;flex-wrap:nowrap;top:6px}
+  & #card .front:has(#verses:not([hidden])) .tools button{min-width:0;flex:1;height:28px}
+  & #card .front:has(#verses:not([hidden])) .tools svg{width:15px;height:15px}
+  & .front:has(#verses:not([hidden])) :is(.chips,.tools){z-index:3;opacity:0;pointer-events:none}
+  & #card:is(:hover,:focus-within) .front:has(#verses:not([hidden])) :is(.chips,.tools){opacity:1;pointer-events:auto}
+  & #note{top:18px;width:max-content;max-width:calc(100% - 80px)}
+}
 #cards .qe{flex:none;align-self:center;min-width:24px;height:30px;font-size:16px;touch-action:none;border-radius:8px;margin-bottom:6px}
 #cards .qe:hover{background:#fff2}
 #cards h2 .qe{font-size:12px;margin:0 0 0 4px;padding:0 5px}

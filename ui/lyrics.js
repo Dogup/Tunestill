@@ -1,11 +1,24 @@
 import {tidyTitle,chapterAt} from "./format.js";
 const text=s=>String(s??"").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
+// Credits sometimes move from the YouTube title into the catalogue's artist field.
+function credits(title){
+  const m=title.match(/^(.+?)\s*[\[(](?:feat(?:uring)?|ft)\.?\s+([^()[\]]+)[\])]\s*$/iu);
+  return m?{name:m[1].trim(),guest:m[2].trim()}:{name:title,guest:""};
+}
+function sameRecording(row,query){
+  const a=credits(query.title),b=credits(row.trackName);
+  if(text(a.name)!==text(b.name))return false;
+  const artist=text(query.author),listed=text(row.artistName);
+  if(!a.guest)return !b.guest&&listed===artist;
+  if(b.guest&&text(a.guest)!==text(b.guest))return false;
+  return listed===artist||[", "," feat. "," & "].some(sep=>listed===text(query.author+sep+a.guest));
+}
 export function match(rows,query){
   if(!Array.isArray(rows)||rows.length>150)return [];
   return rows.filter(r=>r && !r.instrumental && (r.syncedLyrics||r.plainLyrics) &&
     typeof r.trackName==="string" && typeof r.artistName==="string" && r.trackName.length<=512 && r.artistName.length<=512 &&
     (r.syncedLyrics==null||typeof r.syncedLyrics==="string") && (r.plainLyrics==null||typeof r.plainLyrics==="string") &&
-    text(r.trackName)===text(query.title) && text(r.artistName)===text(query.author) &&
+    sameRecording(r,query) &&
     Number.isFinite(r.duration) && Math.abs(r.duration-query.duration)<=3)
     .sort((a,b)=>Number(!!b.syncedLyrics)-Number(!!a.syncedLyrics)||Math.abs(a.duration-query.duration)-Math.abs(b.duration-query.duration));
 }
@@ -39,12 +52,26 @@ export function queryFor(t,marks){
   if(!w.author||!w.title)return null;
   return {author:w.author,title:w.title+(w.remark?" ("+w.remark+")":""),duration,start};
 }
-export function createLyrics({seconds,seek,send}){
+export function createLyrics({seconds,seek,send,notify}){
   const box=document.getElementById("verses"),list=box.querySelector("section"),back=box.querySelector("button");
   let memory=null;
   let limit=Infinity,demo=0,key="",cycle=0,rows=[],active=-2,manual=false,request,delay,wake,watch,opt,t,base=0,variants=[],pick=0,plain=false;
   const status=document.getElementById("sourceStatus");
-  const info=s=>{status.textContent=s;box.title=s};
+  let feedbackUntil=0;
+  function feedback(){
+    feedbackUntil=performance.now()+6500;
+    announce(box.title);
+  }
+  function announce(s){
+    if(!s||performance.now()>feedbackUntil||!feedbackUntil||demo)return;
+    if(!s.startsWith("LRCLIB ·"))notify?.(s);
+    else notify?.("");
+    if(!s.startsWith("Looking")&&!s.startsWith("Waiting"))feedbackUntil=0;
+  }
+  const info=s=>{
+    if(document.getElementById("studio")?.hidden!==false||opt?.lyrics||demo)status.textContent=s;
+    box.title=s;announce(s);
+  };
   function clear(){
     demo=0;cycle++;clearTimeout(delay);clearTimeout(wake);clearTimeout(watch);request?.abort();request=null;
     variants=[];pick=0;rows=[];list.replaceChildren();active=-2;manual=false;back.hidden=true;plain=false;
@@ -107,7 +134,7 @@ export function createLyrics({seconds,seek,send}){
   async function lookup(q,n){
     const ctrl=new AbortController();request=ctrl;watch=setTimeout(()=>ctrl.abort(),4000);
     try{
-      const params=new URLSearchParams({track_name:q.title,artist_name:q.author});
+      const params=new URLSearchParams({track_name:credits(q.title).name,artist_name:q.author});
       const res=await fetch("https://lrclib.net/api/search?"+params,{cache:"no-store",credentials:"omit",referrerPolicy:"no-referrer",redirect:"error",signal:ctrl.signal});
       if(!res.ok)throw Error();
       let raw="";
@@ -138,7 +165,7 @@ export function createLyrics({seconds,seek,send}){
     const hidden=document.documentElement;
     const blocked=hidden.hasAttribute("data-folded")||!!hidden.dataset.deck||
       (hidden.dataset.mode==="widget"&&hidden.dataset.lyricView!=="orbit")||
-      (hidden.dataset.place!=="up"&&hidden.dataset.lyricView!=="wide"&&hidden.dataset.mode!=="widget")||!id||t.ad||t.error||document.hidden||document.documentElement.dataset.mode==="browse"||!opt.lyrics;
+      !id||t.ad||t.error||document.hidden||document.documentElement.dataset.mode==="browse"||!opt.lyrics;
     if(blocked){if(key||rows.length)clear();key="";info(opt.lyrics?"Waiting for playback":"Lyrics off");return}
     const q=queryFor({...t,t:seconds()},marks);
     const signature=JSON.stringify([next,opt.online,opt.hidden?.includes(next),q?.title,q?.author,Math.round(q?.duration||0)]);
@@ -146,7 +173,7 @@ export function createLyrics({seconds,seek,send}){
     clear();key=next;box.dataset.sig=signature;base=q?.start||0;limit=q?base+q.duration:Infinity;
     if(!opt.online)return info("Enable automatic lookup in Lyrics");
     if(opt.hidden?.includes(key))return info("Hidden for this recording");
-    if(!q)return info("No verified public track · YouTube CC");
+    if(!q)return info(t.public!==true?"Public status unknown · try YouTube CC":"No song details for this section · try YouTube CC");
     if(!force&&memory?.signature===signature){
       variants=memory.variants;
       if(!variants.length)return info("No matching lyrics · try YouTube CC");
@@ -165,5 +192,5 @@ export function createLyrics({seconds,seek,send}){
     display({syncedLyrics:"[00:00]Son vapur geçerken\\n[00:02]Bir ışık daha yanar\\n[00:04]Suyun üstünde".replaceAll("\\n","\n")});
     info("Sample · timing preview");
   }
-  return {sample,update,sync,center,get key(){return key}};
+  return {sample,update,sync,center,feedback,get key(){return key}};
 }

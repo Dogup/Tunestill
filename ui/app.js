@@ -299,7 +299,7 @@ import {createLineup} from "./lineup.js";
 import {createStudio} from "./studio.js";
 const lineup=createLineup(send,items=>{if(track){track.next=items;render()}});
 const deck = createDeck(small, put, lineup.decorate);
-const studio=createStudio({send,seconds,seek:seekTo,chapters,closeDeck:()=>openDeck(false)});
+const studio=createStudio({send,seconds,seek:seekTo,chapters,notify:showNote,closeDeck:()=>openDeck(false)});
 window.studio=studio;
 function dealCards() { deck.show(track, chapters(), chapter, past); }
 
@@ -329,6 +329,13 @@ function openDeck(open) {
 }
 
 let noteTimer = 0;
+function showNote(text) {
+  const note=$("note");
+  clearTimeout(noteTimer);
+  note.textContent=text;
+  note.classList.toggle("show",!!text);
+  if(text)noteTimer=setTimeout(()=>note.classList.remove("show"),3500);
+}
 const card = $("card");
 window.tunestill = {
   /** The window is about to change its size: the old view leaves before that. */
@@ -351,12 +358,7 @@ window.tunestill = {
       }
       showLooks();
     }
-    if (m.note) {
-      $("note").textContent = m.note;
-      $("note").classList.add("show");
-      clearTimeout(noteTimer);
-      noteTimer = setTimeout(() => $("note").classList.remove("show"), 3500);
-    }
+    if (m.note) showNote(m.note);
     if (m.track) {
       if (track?.id !== m.track.id) { dragging = false; trackClock = false; }
       const turned = track?.id === m.track.id && track.muted !== m.track.muted;

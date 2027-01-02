@@ -22,13 +22,14 @@ function markup(){
     <nav><button>Lyrics</button><button>Colour</button><button>Patterns</button></nav>
     <div class="pages">
     <section>
+      ${check("online","Automatic lyrics · LRCLIB")}
+      <p>Shares artist and title for verified public tracks only.</p>
+      <p id="sourceStatus" role="status"></p>
       ${check("lyrics","Show lyrics")}
       ${field("layout","Player",[["light","Işık"],["sleeve","Kılıf"],["page","B yüzü"],["wide","Ufuk"]])}
       ${check("orbit","Yörünge when minimised")}
       <div class="mini"><button id="mini">Open Yörünge</button><button id="try">Try sample</button></div>
-      ${check("online","Automatic lyrics · LRCLIB")}
-      <p>For verified public tracks only. Sends artist and song title to LRCLIB. No cookies, audio, history or video links. Duration is checked locally.</p>
-      <p id="sourceStatus" role="status"></p><div class="mini"><button id="retry">Retry</button><button id="alternative" hidden>Next match</button><button id="wrong">Hide match</button><button id="cc">YouTube CC</button></div>
+      <div class="mini"><button id="retry">Retry</button><button id="alternative" hidden>Next match</button><button id="wrong">Hide match</button><button id="cc">YouTube CC</button></div>
       <div class="mini"><button id="clearTiming">Clear timing & hidden matches</button></div>
       <label>Timing <button id="earlier">−</button><button id="nowOffset">0.0 s</button><button id="later">+</button></label>
       ${range("font","Type size",16,28)}${range("weight","Weight",450,750)}
@@ -110,18 +111,30 @@ export function createStudio(api){
  function open(){
    if(!panel.hidden)return;
    api.closeDeck();o=structuredClone(saved);listStyles();fill();panel.hidden=false;
-   panel.querySelector("nav button").focus({preventScroll:true});
+   if(!saved.lyrics)$("sourceStatus").textContent=saved.online?"Turn on Show lyrics below.":"Turn on automatic lyrics, then press Apply.";
+   const first=panel.querySelector("nav button:not([hidden])");
+   first.click();first.focus({preventScroll:true});
  }
  function close(){pending++;if(sample){sample=false;panel.classList.remove("compare");lyrics.update(track,api.chapters(),saved)}panel.hidden=true;document.activeElement?.blur()}
  function cancel(){o=structuredClone(saved);close();style()}
  function apply(mini=false,retry=false){
+   if(o.lyrics&&!o.online){
+     panel.querySelector("nav button").click();
+     $("s-online").focus();
+     $("sourceStatus").textContent="Enable automatic lyrics above, or turn off Show lyrics.";
+     return;
+   }
    const refreshTime=JSON.stringify(saved.offsets)!==JSON.stringify(o.offsets);
    if(mini)o.orbit=true;
-   const layoutChanged=saved.layout!==o.layout||saved.orbit!==o.orbit;
+   const layoutChanged=(saved.layout==="wide")!==(o.layout==="wide")||saved.orbit!==o.orbit;
    try{localStorage.setItem("studio.1",JSON.stringify(o))}catch{$("warn").textContent="Storage full. Remove a PNG or saved style.";return}
+   const announce=retry||o.lyrics||saved.lyrics!==o.lyrics;
    saved=structuredClone(o);close();sample=false;style();
    if(layoutChanged||mini)api.send({cmd:"layout",horizon:o.layout==="wide",orbit:o.orbit});
    lyrics.update(track,api.chapters(),saved,retry);if(refreshTime)lyrics.sync(true);
+   if(announce)lyrics.feedback();
+   else if(!mini&&$("s-online").closest("section").hidden===false&&!$("s-online").closest("label").hidden)
+     api.notify?.("Lyrics are off · Press V and enable Automatic lyrics");
    if(mini)api.send({cmd:"widget"});
  }
  const click=(id,fn)=>$(id).onclick=fn;
@@ -130,8 +143,9 @@ export function createStudio(api){
    $("s-"+k).oninput=e=>{
      const el=e.target;o[k]=el.type==="checkbox"?el.checked:el.type==="range"?+el.value:el.value;
      if(["surface","ink"].includes(k)){o.custom=true;o.auto=false;}
-     if(k==="online"&&o.online)o.lyrics=true;
-     if(k==="layout")o.lyrics=true;
+     if(k==="online"){o.lyrics=o.online;$("sourceStatus").textContent=o.online?"Apply to look up the current song.":"Lyrics off"}
+     if(k==="layout"&&o.online)o.lyrics=true;
+     if(k==="lyrics"&&o.lyrics&&!o.online)$("sourceStatus").textContent="Enable automatic lyrics above to find the words.";
      refresh();
    }
  }
@@ -196,6 +210,8 @@ export function createStudio(api){
  for(const name of ["click","pointerdown","paste","wheel","dblclick","contextmenu"])panel.addEventListener(name,e=>e.stopPropagation());
  panel.addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Escape")cancel()});
  document.addEventListener("keydown",e=>{
+   // A sample temporarily hides the button that had keyboard focus.
+   if(!panel.hidden&&e.key==="Escape"){e.stopImmediatePropagation();cancel();return}
    if(!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==="v"&&!e.target.closest("input,select")&&settings.mode==="player"&&!settings.folded){e.preventDefault();open()}
  });
  document.addEventListener("visibilitychange",()=>update(track,settings));

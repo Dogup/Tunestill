@@ -18,6 +18,13 @@ test("reject other performers, edits and instrumentals, prefer synced",()=>{
   const synced={...row,duration:102,syncedLyrics:"[00:01]a"};
   assert.deepEqual(match([{...row,duration:[100]},{...row,plainLyrics:[]},row,{...row,duration:120},{...row,artistName:"D"},synced,{...row,instrumental:true}],q),[synced,row]);
 });
+test("a featured guest can be in either credit without accepting another performance",()=>{
+  const q={title:"Night (feat. Grey)",author:"Islands",duration:176};
+  const r={trackName:"Night",artistName:"Islands, Grey",duration:176,syncedLyrics:"[00:01]test"};
+  const ok={...r,trackName:"Night (ft. Grey)",artistName:"Islands"};
+  assert.deepEqual(match([r,ok,{...r,artistName:"Islands, Blue"},{...ok,trackName:"Night (feat. Blue)"},
+    {...r,trackName:"Night (Live)"},{...r,duration:210}],q),[r,ok]);
+});
 test("timestamped lines keep repeat positions and word timing",()=>{
   const rows=parseLrc("[00:12][00:01.20]a\n[00:04.20]<00:04.20>a <00:04.60>b\n[00:08]");
   assert.deepEqual(rows.map(r=>r.at),[1.2,4.2,8,12]);
