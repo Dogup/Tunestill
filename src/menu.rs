@@ -100,6 +100,6 @@ fn build(f: &Facts) -> muda::Result<Menu> {
         menu.append(&item("extensions", "Open extensions folder", true))?;
     }
     menu.append(&line())?;
-    menu.append(&item("quit", "Quit Tunestill Preview 5", true))?;
+    menu.append(&item("quit", "Quit Tunestill Preview 6", true))?;
     Ok(menu)
 }

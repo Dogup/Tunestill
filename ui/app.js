@@ -242,6 +242,7 @@ new ResizeObserver(() => { if (track?.id) fit(); }).observe(words);
 function render() {
   const has = !!track?.id;
   root.dataset.state = !has ? "empty" : track.error ? "error" : settings.waking || (track.stuck && track.playing) ? "wait" : "ready";
+  alignTools(has);
   if (!has) {
     if (root.dataset.deck) dealCards();
     $("title").textContent = "Tunestill";
@@ -299,7 +300,7 @@ import {createLineup} from "./lineup.js";
 import {createStudio} from "./studio.js";
 const lineup=createLineup(send,items=>{if(track){track.next=items;render()}});
 const deck = createDeck(small, put, lineup.decorate);
-const studio=createStudio({send,seconds,seek:seekTo,chapters,notify:showNote,closeDeck:()=>openDeck(false)});
+const studio=createStudio({send,seconds,volume:setVolume,seek:seekTo,chapters,notify:showNote,closeDeck:()=>openDeck(false)});
 window.studio=studio;
 function dealCards() { deck.show(track, chapters(), chapter, past); }
 
@@ -358,7 +359,7 @@ window.tunestill = {
       }
       showLooks();
     }
-    if (m.note) showNote(m.note);
+    if (m.note && !studio.notify(m.note)) showNote(m.note);
     if (m.track) {
       if (track?.id !== m.track.id) { dragging = false; trackClock = false; }
       const turned = track?.id === m.track.id && track.muted !== m.track.muted;
@@ -475,6 +476,21 @@ seek.addEventListener("pointermove", (e) => {
 });
 
 /** The two looks of the picture, and whether it is there at all. */
+// In the low, horizontal layout use the same title row as the pocket.
+// Move the controls themselves so shortcuts and accessible labels stay shared.
+const tools = front.querySelector(".tools"), looks = front.querySelector(".looks");
+const titleActions = [$("design"), tools.querySelector('[data-cmd="menu"]'), tools.querySelector('[data-cmd="hide"]')];
+function alignTools(has) {
+  const compact = has && inPlayer() && !settings.folded && settings.place && settings.place !== "up";
+  if (!!compact === looks.contains($("design"))) return;
+  if (compact) looks.append(...titleActions);
+  else {
+    tools.prepend(titleActions[0]);
+    tools.insertBefore(titleActions[1], $("fold"));
+    tools.append(titleActions[2]);
+  }
+  for (const b of titleActions) b.classList.toggle("quiet", !!compact);
+}
 function showLooks() {
   const { fade = true, glass = false, folded = false, layers = true, pinned = false, opacity = 65 } = settings;
   const away = folded && inPlayer();

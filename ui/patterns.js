@@ -1,3 +1,4 @@
+import {plate,prints} from "./prints.js";
 const designs={
   Linen:[9,9,"M2 0V9M0 3H9M4 0V9"],
   Dots:[11,11,"M5 4a1 1 0 1 0 .1 0"],
@@ -6,7 +7,7 @@ const designs={
   Honeycomb:[24,14,"M0 7H4L8 0H16L20 7H24M4 7L8 14H16L20 7"],
   Rings:[38,38,"M19 5a14 14 0 1 1-.01 0M19 10a9 9 0 1 1-.01 0"]
 };
-export const patterns=["None",...Object.keys(designs),"PNG"];
+export const patterns=["None",...prints,...Object.keys(designs),"PNG"];
 export function bounds(data,w,h) {
   let l=w,r=-1,t=h,b=-1;
   for(let y=0;y<h;y++)for(let x=0;x<w;x++){
@@ -39,9 +40,12 @@ export function paintPattern(o,part,el){
   const layer=el.style;
   layer.opacity=opacity;
   let image="",size="",repeat="repeat";
-  if(designs[design]){
+  const print=plate(design);
+  if(print){
+    image=print[1]; size=print[0]*o.size/100+"px";
+  }else if(Object.hasOwn(designs,design)){
     const [w,h,path]=designs[design];
-    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><path d="'+path+'" stroke="'+o.tint+'" stroke-width="1" fill="none"/></svg>';
+    const svg='<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'"><path d="'+path+'" stroke="black" stroke-width="1" fill="none"/></svg>';
     image="url(\"data:image/svg+xml,"+encodeURIComponent(svg)+"\")";
     size=w*o.size/100+"px";
   }else if(design==="PNG"&&o.png){

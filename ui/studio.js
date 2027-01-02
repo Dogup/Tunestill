@@ -1,5 +1,7 @@
 import {createLyrics} from "./lyrics.js";
-import {readPng,patterns,paintPattern} from "./patterns.js";
+import {markup} from "./panel-view.js";
+import {connectPanel} from "./panel.js";
+import {readPng,paintPattern} from "./patterns.js";
 const root=document.documentElement,$=id=>document.getElementById(id);
 const defaults={layout:"light",lyrics:false,online:false,orbit:false,offsets:{},hidden:[],panel:"None",cover:"None",panelAlpha:5,coverAlpha:5,tint:"#163340",size:90,x:50,y:50,fit:"single",mono:false,shade:"#0b1421",darken:75,color:"#ffffff",accent:"#ffbf83",font:22,weight:650,blur:26,motion:"calm",custom:false,surface:"#fbfbfa",ink:"#14181b",opacity:100};
 function load(){
@@ -12,48 +14,6 @@ function load(){
     return o;
   }catch{return structuredClone(defaults)}
 }
-const options=values=>values.map(v=>{const [k,name]=Array.isArray(v)?v:[v,v];return '<option value="'+k+'">'+name+'</option>'}).join("");
-const field=(id,label,type)=>'<label>'+label+(Array.isArray(type)?'<select id="s-'+id+'">'+options(type)+'</select>':'<input id="s-'+id+'" type="'+type+'">')+'</label>';
-const range=(id,name,min,max)=>field(id,name+' <output></output>','range" min="'+min+'" max="'+max);
-const color=(id,name)=>field(id,name,"color");
-const check=(id,name)=>field(id,name,"checkbox");
-function markup(){
-  return `<div class="heading"><b>Lyrics & design</b><button id="compare" title="Hold to see saved settings">Preview</button><button id="cancel">Cancel</button><button id="save">Apply</button></div>
-    <nav><button>Lyrics</button><button>Colour</button><button>Patterns</button></nav>
-    <div class="pages">
-    <section>
-      ${check("online","Automatic lyrics · LRCLIB")}
-      <p>Shares artist and title for verified public tracks only.</p>
-      <p id="sourceStatus" role="status"></p>
-      ${check("lyrics","Show lyrics")}
-      ${field("layout","Player",[["light","Işık"],["sleeve","Kılıf"],["page","B yüzü"],["wide","Ufuk"]])}
-      ${check("orbit","Yörünge when minimised")}
-      <div class="mini"><button id="mini">Open Yörünge</button><button id="try">Try sample</button></div>
-      <div class="mini"><button id="retry">Retry</button><button id="alternative" hidden>Next match</button><button id="wrong">Hide match</button><button id="cc">YouTube CC</button></div>
-      <div class="mini"><button id="clearTiming">Clear timing & hidden matches</button></div>
-      <label>Timing <button id="earlier">−</button><button id="nowOffset">0.0 s</button><button id="later">+</button></label>
-      ${range("font","Type size",16,28)}${range("weight","Weight",450,750)}
-    </section>
-    <section hidden>
-      ${field("motion","Motion",[["off","Off"],["calm","Calm"],["live","Lively"]])}
-      ${check("custom","Custom control panel")}${color("surface","Surface")}${color("ink","Controls")}${range("opacity","Panel opacity",55,100)}
-      ${color("color","Lyrics")}${color("accent","Word highlight")}${color("shade","Shadow tint")}${range("darken","Shading",30,95)}${range("blur","Ufuk blur",8,44)}
-      <div class="mini"><button id="classic">Classic</button><button id="paper">Paper</button><button id="dusk">Night</button><button id="autoTone">From cover</button></div>
-      <label>My style <input type="text" id="styleName" placeholder="Name" maxlength="24"></label>
-      <div class="mini"><button id="keep">Save style</button><select id="styles" aria-label="Saved styles"></select><button id="discard">Delete</button></div>
-    </section>
-    <section hidden>
-      ${field("panel","Panel",patterns)}${range("panelAlpha","Panel %",0,20)}
-      ${field("cover","Cover",patterns)}${range("coverAlpha","Cover %",0,15)}
-      <div class="mini"><button id="linkPattern">Match panel</button><button data-a="5">5%</button><button data-a="8">8%</button><button data-a="10">10%</button></div>
-      ${color("tint","Pattern colour")}${range("size","Scale",10,160)}
-      <label>Local PNG<input type="file" accept="image/png" id="file"></label>
-      ${field("fit","PNG placement",[["single","Centred motif"],["tile","Repeat"],["fill","Fill"]])}
-      ${check("mono","Tint PNG")}${range("x","Horizontal",0,100)}${range("y","Vertical",0,100)}
-      <div class="mini"><button id="centerPng">Centre</button><button id="forgetPng">Remove PNG</button></div>
-    </section>
-    <p id="warn" role="alert"></p></div>`;
-}
 function luminance(hex){
  const c=hex.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);
  return c[0]*.2126+c[1]*.7152+c[2]*.0722;
@@ -64,10 +24,10 @@ function readable(fg,bg){
 }
 export function createStudio(api){
  const panel=document.createElement("section");
- panel.id="studio";panel.hidden=true;panel.innerHTML=markup();document.querySelector(".front").append(panel);
+ panel.id="studio";panel.hidden=true;panel.innerHTML=markup();panel.setAttribute("role","dialog");panel.setAttribute("aria-label","Tunestill");document.body.append(panel);
  const add=sel=>{const el=document.createElement("i");el.className="grain";document.querySelector(sel).prepend(el);return el};
  const paper=add(".sheet"),art=add(".picture"),lyrics=createLyrics(api);
- let saved=load(),o=structuredClone(saved),track,settings={},lastMode="",sample=false,pending=0;
+ let saved=load(),o=structuredClone(saved),track,settings={},lastMode="",pending=0;
  const keys=Object.keys(defaults).filter(k=>$("s-"+k));
  const presetList=()=>{try{return JSON.parse(localStorage.getItem("looks")||"[]")}catch{return []}};
  function listStyles(items=presetList()){
@@ -85,6 +45,7 @@ export function createStudio(api){
    mode();
    $("warn").textContent=fg!==o.color||o.custom&&ink!==o.ink?"Adjusted text for contrast. Choose a different colour to override.":"";
    lyrics.center(true);
+   editor.draw(o);
  }
  function mode(){
    const widget=settings.mode==="widget";
@@ -98,67 +59,78 @@ export function createStudio(api){
    for(const k of keys){
      const input=$("s-"+k);
      if(input.type==="checkbox")input.checked=o[k];else input.value=o[k];
-     const output=input.parentElement.querySelector("output");if(output)output.textContent=o[k];
+     const output=input.parentElement.querySelector("output");if(output){
+       const unit=["font","blur"].includes(k)?" px":k==="weight"?"":"%";
+       output.textContent=o[k]+unit;
+       input.style.setProperty("--portion",100*(input.value-input.min)/(input.max-input.min)+"%");
+     }
    }
+   fillTime();
+ }
+ function fillTime(){
    $("nowOffset").textContent=((o.offsets[lyrics.key]||0)/10).toFixed(1)+" s";
+   for(const id of ["earlier","later","nowOffset","wrong"])$(id).disabled=!lyrics.key;
    $("wrong").textContent=o.hidden.includes(lyrics.key)?"Restore":"Hide match";
  }
  function update(t,s){
    track=t;settings=s;
-   if(s.mode!==lastMode){if(!panel.hidden)cancel();lastMode=s.mode}
-   if(!sample){mode();lyrics.update(track,api.chapters(),saved)}
+   if(s.mode!==lastMode){if(!panel.hidden)editor.reset(false);lastMode=s.mode}
+   mode();lyrics.update(track,api.chapters(),saved);
+   if(editor.active)fillTime();
+   editor.sync(t,s);
  }
- function open(){
-   if(!panel.hidden)return;
-   api.closeDeck();o=structuredClone(saved);listStyles();fill();panel.hidden=false;
-   if(!saved.lyrics)$("sourceStatus").textContent=saved.online?"Turn on Show lyrics below.":"Turn on automatic lyrics, then press Apply.";
-   const first=panel.querySelector("nav button:not([hidden])");
-   first.click();first.focus({preventScroll:true});
+ function begin(){
+   o=structuredClone(saved);listStyles();fill();
+   if(!saved.lyrics)$("sourceStatus").textContent=saved.online?"Enable Show lyrics here.":"Enable automatic lyrics first.";
  }
- function close(){pending++;if(sample){sample=false;panel.classList.remove("compare");lyrics.update(track,api.chapters(),saved)}panel.hidden=true;document.activeElement?.blur()}
- function cancel(){o=structuredClone(saved);close();style()}
+ function discard(){
+   pending++;
+   o=structuredClone(saved);style();
+ }
  function apply(mini=false,retry=false){
    if(o.lyrics&&!o.online){
-     panel.querySelector("nav button").click();
+     editor.nav("lyrics");
      $("s-online").focus();
-     $("sourceStatus").textContent="Enable automatic lyrics above, or turn off Show lyrics.";
+     editor.note("Enable automatic lyrics to look up this track.");
      return;
    }
    const refreshTime=JSON.stringify(saved.offsets)!==JSON.stringify(o.offsets);
    if(mini)o.orbit=true;
-   const layoutChanged=(saved.layout==="wide")!==(o.layout==="wide")||saved.orbit!==o.orbit;
+   const horizon=o.layout==="wide",orbit=o.orbit;
+   const layoutChanged=(saved.layout==="wide")!==horizon||saved.orbit!==orbit;
    try{localStorage.setItem("studio.1",JSON.stringify(o))}catch{$("warn").textContent="Storage full. Remove a PNG or saved style.";return}
    const announce=retry||o.lyrics||saved.lyrics!==o.lyrics;
-   saved=structuredClone(o);close();sample=false;style();
-   if(layoutChanged||mini)api.send({cmd:"layout",horizon:o.layout==="wide",orbit:o.orbit});
+   const value=editor.native(),lyricsPage=editor.page==="lyrics";
+   saved=structuredClone(o);pending++;
+   editor.end(false);
+   style();
+   if(settings.prefs)api.send({cmd:"preferences",value,horizon,orbit});
+   else if(layoutChanged||mini)api.send({cmd:"layout",horizon,orbit});
    lyrics.update(track,api.chapters(),saved,retry);if(refreshTime)lyrics.sync(true);
    if(announce)lyrics.feedback();
-   else if(!mini&&$("s-online").closest("section").hidden===false&&!$("s-online").closest("label").hidden)
-     api.notify?.("Lyrics are off · Press V and enable Automatic lyrics");
+   else if(!mini&&lyricsPage)api.notify?.("Lyrics are off · Press V and enable Automatic lyrics");
    if(mini)api.send({cmd:"widget"});
  }
+ const editor=connectPanel(panel,api,{begin,discard,draft:()=>o,apply,change:(k,v)=>{o[k]=v;refresh()}});
  const click=(id,fn)=>$(id).onclick=fn;
  const refresh=()=>{fill();style()};
  for(const k of keys){
    $("s-"+k).oninput=e=>{
      const el=e.target;o[k]=el.type==="checkbox"?el.checked:el.type==="range"?+el.value:el.value;
+     if(k==="custom"&&!o.custom)o.auto=false;
      if(["surface","ink"].includes(k)){o.custom=true;o.auto=false;}
      if(k==="online"){o.lyrics=o.online;$("sourceStatus").textContent=o.online?"Apply to look up the current song.":"Lyrics off"}
      if(k==="layout"&&o.online)o.lyrics=true;
+     if(k==="layout"&&o.layout==="wide")$("n-folded").checked=false;
      if(k==="lyrics"&&o.lyrics&&!o.online)$("sourceStatus").textContent="Enable automatic lyrics above to find the words.";
      refresh();
    }
  }
- const tabs=[...panel.querySelectorAll("nav button")];
- tabs.forEach((b,i)=>b.onclick=()=>{
-   tabs.forEach((t,j)=>{t.setAttribute("aria-pressed",String(i===j));panel.querySelectorAll(".pages>section")[j].hidden=i!==j});
-   panel.querySelector(".pages").scrollTop=0;
- });tabs[0].click();
- click("design",open);click("cancel",cancel);click("save",()=>apply());click("mini",()=>apply(true));
- $("compare").onpointerdown=e=>{e.target.setPointerCapture(e.pointerId);const temp=o;o=saved;style();o=temp;panel.classList.add("compare")};
+ click("design",()=>editor.open());click("mini",()=>apply(true));
+ $("compare").onpointerdown=e=>{e.currentTarget.setPointerCapture(e.pointerId);const temp=o;o=saved;style();o=temp;panel.classList.add("compare")};
  $("compare").onlostpointercapture=()=>{panel.classList.remove("compare");style()};
  click("retry",()=>{o.lyrics=true;apply(false,true)});
- click("cc",()=>{cancel();api.send({cmd:"captions"})});
+ click("cc",()=>{editor.reset();api.send({cmd:"captions"})});
  click("wrong",()=>{const k=lyrics.key;if(!k)return;o.hidden=o.hidden.includes(k)?o.hidden.filter(x=>x!==k):[...o.hidden.slice(-99),k];fill()});
  for(const [id,by] of [["earlier",-1],["later",1],["nowOffset",0]])click(id,()=>{
    const k=lyrics.key;if(!k)return;
@@ -166,21 +138,22 @@ export function createStudio(api){
    delete o.offsets[k];
    if(v)o.offsets[k]=v;
    o.offsets=Object.fromEntries(Object.entries(o.offsets).slice(-100));
-   fill()
+   fill();editor.draw(o)
  });
- click("clearTiming",()=>{o.offsets={};o.hidden=[];fill()});
+ click("clearTiming",()=>{o.offsets={};o.hidden=[];fill();editor.draw(o);editor.note("Cleared in preview · Apply to save")});
  click("centerPng",()=>{o.x=o.y=50;refresh()});
- click("forgetPng",()=>{delete o.png;if(o.panel==="PNG")o.panel="None";if(o.cover==="PNG")o.cover="None";refresh()});
+ click("forgetPng",()=>{pending++;delete o.png;if(o.panel==="PNG")o.panel="None";if(o.cover==="PNG")o.cover="None";refresh()});
  click("linkPattern",()=>{o.cover=o.panel;refresh()});
  panel.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{o.coverAlpha=Number(b.dataset.a);refresh()});
  $("file").onchange=async e=>{
-   const file=e.target.files[0],id=++pending;e.target.value="";
+   const file=e.target.files[0],id=++pending,part=editor.part();e.target.value="";
    if(!file)return;
-   try{const png=await readPng(file);if(pending!==id)return;o.png=png;o.panel="PNG";o.x=o.y=50;o.size=90;o.fit="single";refresh()}
+   try{const png=await readPng(file);if(pending!==id)return;o.png=png;o[part]="PNG";o.x=o.y=50;o.size=90;o.fit="single";refresh()}
    catch(err){if(pending===id)$("warn").textContent=err.message}
  };
  for(const [id,surface,ink,pattern] of [["classic","#fbfbfa","#15181a","None"],["paper","#f6ede0","#302b24","Linen"],["dusk","#192530","#ffffff","Rings"],["autoTone","#ffffff","#172333","None"]])click(id,()=>{
     Object.assign(o,{custom:id!=="classic",surface,ink,panel:pattern,tint:ink,auto:id==="autoTone"});
+    if(id==="classic")$("n-theme").value="light";
     if(o.auto)tone();refresh();
  });
  function tone(){
@@ -188,34 +161,24 @@ export function createStudio(api){
    if(!v||v.length<3)return;
    o.surface="#"+v.slice(0,3).map(c=>Math.round(209+Number(c)*.17).toString(16).padStart(2,"0")).join("");
  }
- new MutationObserver(()=>{if(o.auto){setTimeout(()=>{if(o.auto){tone();root.style.setProperty("--sheet",o.surface)}},0)}}).observe($("still"),{attributes:true,attributeFilter:["src"]});
+ new MutationObserver(()=>{if(o.custom&&o.auto){setTimeout(()=>{if(o.custom&&o.auto){tone();root.style.setProperty("--sheet",o.surface)}},0)}}).observe($("still"),{attributes:true,attributeFilter:["src"]});
  click("keep",()=>{
-   const name=$("styleName").value.trim();if(!name)return;
+   const name=$("styleName").value.trim();if(!name){$("styleName").focus();return}
    const presets=presetList().filter(x=>x.name!==name).slice(-7);
    const {online,hidden,offsets,...values}=o;presets.push({name,values});
-   try{localStorage.setItem("looks",JSON.stringify(presets));listStyles(presets)}catch{$("warn").textContent="Not enough space for this style"}
+   try{localStorage.setItem("looks",JSON.stringify(presets));listStyles(presets);$("styles").value=String(presets.length-1);$("styleNotice").textContent="Style saved locally."}catch{$("warn").textContent="Not enough space for this style"}
  });
  $("styles").onchange=e=>{const x=presetList()[e.target.value];if(x){Object.assign(o,x.values);refresh()}};
- click("discard",()=>{const i=$("styles").value;if(!i)return;const list=presetList();list.splice(Number(i),1);localStorage.setItem("looks",JSON.stringify(list));listStyles(list)});
- click("try",()=>{
-   if(sample)return;
-   const view=o.layout;
-   panel.classList.add("compare");
-   root.dataset.lyricView=view==="wide"&&!settings.horizon?"light":view;
-   sample=true;lyrics.sample();
-   const end=()=>{sample=false;panel.classList.remove("compare");mode();lyrics.update(track,api.chapters(),saved)};
-   const id=++pending;
-   setTimeout(()=>{if(id===pending)end()},4900);
- });
- for(const name of ["click","pointerdown","paste","wheel","dblclick","contextmenu"])panel.addEventListener(name,e=>e.stopPropagation());
- panel.addEventListener("keydown",e=>{e.stopPropagation();if(e.key==="Escape")cancel()});
+ click("discard",()=>{const i=$("styles").value;if(!i)return;const list=presetList();list.splice(Number(i),1);localStorage.setItem("looks",JSON.stringify(list));listStyles(list);$("styleNotice").textContent="Style removed."});
  document.addEventListener("keydown",e=>{
-   // A sample temporarily hides the button that had keyboard focus.
-   if(!panel.hidden&&e.key==="Escape"){e.stopImmediatePropagation();cancel();return}
-   if(!e.ctrlKey&&!e.altKey&&e.key.toLowerCase()==="v"&&!e.target.closest("input,select")&&settings.mode==="player"&&!settings.folded){e.preventDefault();open()}
+   if(!e.ctrlKey&&!e.altKey&&!e.metaKey&&e.key.toLowerCase()==="v"&&!e.target.closest("input,select")&&settings.mode==="player"){
+     e.preventDefault();editor.open();
+   }
  });
  document.addEventListener("visibilitychange",()=>update(track,settings));
  window.addEventListener("resize",()=>lyrics.center(true));
  new MutationObserver(()=>update(track,settings)).observe(root,{attributes:true,attributeFilter:["data-deck","data-folded"]});
- style();return {open,update,seek:()=>lyrics.sync(true)};
+ style();
+ return {open:editor.open,menu:editor.menu,ask:editor.ask,reset:()=>editor.reset(false),update,
+    notify:text=>{if(!editor.active)return false;editor.note(text);return true},seek:()=>lyrics.sync(true)};
 }

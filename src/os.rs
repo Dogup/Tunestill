@@ -17,7 +17,7 @@ use windows::{
 
 /// Second copies knock on the first one and leave. `patient`: the first one is just about to close, so wait for that.
 pub fn first_copy(patient: bool, on_knock: impl Fn() + Send + 'static) -> bool {
-    let name = if crate::CLEAN { w!("Local\\Tunestill.Preview019e.Clean.goster") } else { w!("Local\\Tunestill.Preview019e.goster") };
+    let name = if crate::CLEAN { w!("Local\\Tunestill.Preview019f.Clean.goster") } else { w!("Local\\Tunestill.Preview019f.goster") };
     for _ in 0..if patient { 100 } else { 0 } {
         let Ok(event) = (unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, name) }) else { break };
         let _ = unsafe { CloseHandle(event) };

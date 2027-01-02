@@ -1,17 +1,29 @@
-# Tunestill · 0.1.9 Preview 5 Clean
+# Tunestill · 0.1.9 Preview 6 Clean
 
 A small Windows player for YouTube music. Minimise the cover to keep a widget on your desktop.
 
-[Download Preview 5 Clean for Windows x64](https://github.com/Dogup/Tunestill/releases/download/v0.1.9-preview.5/Tunestill-0.1.9-preview.5-Clean-Windows-x64.zip) · [Stable version](https://github.com/Dogup/Tunestill/releases/latest)
+[Download Preview 6 Clean for Windows x64](https://github.com/Dogup/Tunestill/releases/download/v0.1.9-preview.6/Tunestill-0.1.9-preview.6-Clean-Windows-x64.zip) · [Stable version](https://github.com/Dogup/Tunestill/releases/latest)
 
-Extract the ZIP and run **Tunestill Preview 5 Clean.exe**. This preview has its own settings, sign-in and history. It loads no extensions and includes no ad blocker.
+Extract the ZIP and run **Tunestill Preview 6 Clean.exe**. This preview has its own settings, sign-in and history. It loads no extensions and includes no ad blocker.
 
-- Press **V** in the full player to open **Lyrics & design**. Enable **Automatic lyrics · LRCLIB** and click **Apply**. For supported public tracks, Tunestill looks for timed lyrics first. Try **Next match** if available or adjust **Timing**. Use **Colour** and **Patterns** to customise the panel and artwork, including your own PNG.
+## In Preview 6
+
+Click **…** or right-click the player for repeat, shuffle, a link to the current song and the widget. Choose a section to open the full settings view. Playback controls stay on the cover. **Apply** saves the design and window preferences. Use the back arrow to return one level or the × on the cover to discard edits. Playback actions and sleep timers take effect immediately.
+
+| Quick menu | Pattern preview |
+| --- | --- |
+| ![Quick actions below the player](docs/quick-menu.png) | ![Ginkgo on the controls, with twelve illustrated pattern choices](docs/patterns.png) |
+| ![Lyrics preview and timing](docs/lyrics.png) | ![Tray or quit, with a remembered choice](docs/close.png) |
+
+These screenshots use the player interface with fictional artwork, wallpaper, track data and sample text.
+
+- **Appearance → Patterns** has 12 new prints and the original basics. Select **Panel** or **Cover**, pick a motif, then adjust the strength of each layer. **Your PNG** accepts a local image. Hold the overlapping squares to compare with the saved design.
+- Press **V** in the full player to open **Lyrics**. Enable **Automatic lyrics · LRCLIB** and click **Apply**. For supported public tracks, Tunestill looks for timed lyrics first. Try **Next match** if available or adjust **Timing**. The left side shows sample text when synced lines are unavailable.
 - Press **D** to edit upcoming tracks. Pin a song to keep its place during **Shuffle**, drag it to move it or remove it from this queue. **Undo** brings back the last edit. Your YouTube playlist and listening history stay intact.
-- Right-click and enable **Windows media controls** for media keys and Windows playback controls. The player and widget remember their positions separately for different screen layouts.
+- Open **… → Keyboard** and enable **Windows media controls** for media keys and Windows playback controls. The player and widget remember their positions separately for different screen layouts.
 - If YouTube cuts off a guest stream, the player tries to resume and no longer stops just because it was the third cut. Interruptions and slow seeks still occur. See the earlier Preview 4 [measurements and limitations](docs/recovery-measurements.md).
 
-The screenshots and resource measurements below are from the stable version.
+The older screenshots and resource measurements below are from the stable version.
 
 ![Tunestill playing a song, its open deck, the picture beside the panel, and two desktop widgets](docs/tunestill.png)
 
@@ -25,9 +37,9 @@ Installation and administrator privileges are not required. The executable is un
 
 ## Lyrics in the horizontal player
 
-With the picture on either side, open **Lyrics & design** with **V**. Tick **Automatic lyrics · LRCLIB** and select **Apply**. The player keeps the horizontal layout. Timed lyrics appear over the cover. Click a timed line to jump to it. Scroll the middle column of the settings to reach timing, colours and more options.
+With the picture on either side, press **V**. Tick **Automatic lyrics · LRCLIB** and select **Apply**. The player keeps the horizontal layout. Timed lyrics appear over the cover. Click a timed line to jump to it. Open **Lyrics source** for matching options or **Text & shading** for type size, colours and contrast.
 
-If a match is missing, check the message after **Apply**. The player skips searches for private, unlisted and unverified videos. A public track can still lack a matching entry. You can open **YouTube CC** in the lyrics settings to try the video's own captions separately.
+If a match is missing, check the message after **Apply**. The player skips searches for private, unlisted and unverified videos. A public track can still lack a matching entry. You can select **Lyrics source → Open YouTube captions** to try the video's own captions separately.
 
 ## Why
 
@@ -56,7 +68,7 @@ Press **Choose a song on YouTube** and click a video. The real YouTube page open
 | --- | --- |
 | Minimise, or double-click the picture | Switch to the desktop widget |
 | Drag the picture | Move the window |
-| The two buttons beside the title | Progress in black and white, and frosted glass. The menu has the opacity and blur under **Picture** |
+| **Appearance → Cover art** | Black and white progress, frosted glass, opacity and blur |
 | The stack in the bar above the picture | Hide or show the cards of the next songs behind it |
 | The half-filled frame in that bar | Move the picture to the right of the panel, to the left, or back above it |
 | The pin in that bar | Keep Tunestill above all other windows |
@@ -67,13 +79,13 @@ Press **Choose a song on YouTube** and click a video. The real YouTube page open
 | Space, ← →, ↑ ↓ | Play or pause, 10 seconds, volume |
 | N, P, M, R, L, D | Next, previous, mute, repeat, like, deck |
 
-Closing the window hides Tunestill in the tray and the music goes on. To quit, right-click and choose **Quit Tunestill**.
+Clicking × on the player or pressing Alt+F4 asks whether to keep playing in the tray or quit. Check **Don’t ask again** before choosing to remember it. To change it later, open **… → Window → Close button**, select **Ask every time**, **Keep playing in the tray** or **Quit Tunestill**, then click **Apply**. The tray menu still has a direct quit command.
 
 ## Privacy
 
-This preview keeps its own YouTube session, settings and listening history in `%LOCALAPPDATA%\Tunestill Preview 5 Clean`. Clear under Recently played removes history entries and resume positions. Settings retain the current song. The local breaks.txt file records the time, position, interruption category and recovery duration. It omits video IDs.
+This preview keeps its own YouTube session, settings and listening history in `%LOCALAPPDATA%\Tunestill Preview 6 Clean`. Clear under Recently played removes history entries and resume positions. Settings retain the current song. The local breaks.txt file records the time, position, interruption category and recovery duration. It omits video IDs.
 
-Automatic lyrics are off by default. When enabled, the player sends the title and artist of verified public recordings or chapters to LRCLIB. A result stays in memory for the current recording. Timing adjustments and hidden matches are stored locally by recording and chapter. Use **Clear timing & hidden matches**, then **Apply** to remove them. To remove the entire preview profile, quit Preview 5 Clean from the tray first and delete only its own folder.
+Automatic lyrics are off by default. When enabled, the player sends the title and artist of verified public recordings or chapters to LRCLIB. A result stays in memory for the current recording. Timing adjustments and hidden matches are stored locally by recording and chapter. Use **Clear timing & hidden matches**, then **Apply** to remove them. To remove the entire preview profile, quit Preview 6 Clean from the tray first and delete only its own folder.
 
 ## Optional browser remote
 
@@ -90,14 +102,17 @@ If a seek stalls during playback, the player can reopen the recording at the las
 Build on Windows x64 with [Rust](https://rustup.rs) and the Visual Studio C++ build tools. For this edition use `cargo build --release --locked --features clean --target x86_64-pc-windows-msvc`. The separate `build.ps1` script rebuilds the **non-Clean** package, deletes the existing release directory and downloads uBlock Origin Lite.
 
 ```powershell
-cargo test --lib
+cargo test --locked --features clean
 node --test test/*.test.mjs
 node test/side-lyrics.mjs
 node test/studio.mjs
+node test/panel.mjs
 node test/page.mjs
 ```
 
 `test/page.mjs` clicks and types through the interface in an invisible Chrome using offline covers. The design decisions are in [DESIGN.md](DESIGN.md).
+
+For an offline Windows smoke test, build with `cargo build --locked --features clean,probe` and run `node test/panel-native.mjs target/debug/tunestill.exe`. This test creates a disposable profile, opens the UI off-screen and verifies the remembered close choices across restarts without opening the media page.
 
 The following scripts drive an invisible, muted copy built with `cargo build --features probe`. Use a separate test profile for each script.
 

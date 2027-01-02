@@ -185,6 +185,17 @@ h1.long { letter-spacing: -.01em; line-height: 1.15; padding-bottom: 2px; margin
 .looks [aria-pressed="false"] { color: color-mix(in srgb, var(--soft) 75%, var(--sheet)); }
 .looks [aria-pressed="true"] { background: color-mix(in srgb, var(--ink) 9%, transparent); }
 .looks .quiet + .quiet { margin-left: 2px; }
+#card .looks:has(#design) :is(#glass,#fade) { display:none }
+#card .looks:has(#design) { right:11px; top:10px }
+#card .looks:has(#design) button { width:31px; height:31px }
+#card .looks:has(#design) svg { width:18px; height:18px }
+#card .looks [data-cmd=menu] { background:color-mix(in srgb,var(--ink) 7%,transparent) }
+#card .looks [data-cmd=menu]:hover { color:var(--sheet);background:var(--ink) }
+#card .sheet:has(.looks #design) h1 { margin-right:94px }
+#card .sheet:has(.looks #design):has(#like:not([hidden])) h1 { margin-right:127px }
+#card .front:has(.looks #design) .tools { width:206px;height:31px;flex-wrap:nowrap;top:9px;border-radius:11px }
+#card .front:has(.looks #design) .tools button { flex:1;min-width:0 }
+#card .front:has(.looks #design) .tools svg { width:16px;height:16px }
 .quiet { width: 36px; height: 36px; border-radius: 9px; }
 .quiet:hover, .side:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
 #like.on { color: var(--accent); }

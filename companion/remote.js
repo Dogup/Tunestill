@@ -76,8 +76,7 @@
     // third-party metadata lookup in this edition.
     const panel=$("#studio");
     panel.querySelector(".heading b").textContent="Design";
-    panel.querySelector("nav button").hidden=true;
-    panel.querySelectorAll("nav button")[1].click();
+    panel.classList?.add("remote");
     for(const id of ["color","accent","shade","darken","blur"])$("#s-"+id)?.closest("label")?.setAttribute("hidden","");
     $("#design").title="Design (V)";
     $('[data-cmd="hide"]').title="Close remote · keep playing";

@@ -10,7 +10,7 @@ const start = () => launch(exe, data);
 let a = start();
 async function second() {
   await a.until((n) => n.mode && n.track, 8000); const first = song(a.now)?.id;
-  a.say({ cmd: "hide" }); a.say({ cmd: "toggle" });
+  await a.hideInTray(); a.say({ cmd: "toggle" });
   check("started while hidden in the tray", await a.until((n) => playing(n) && n.on === false, 25000)); await pause(2500);
   a.say("tray"); a.say({ cmd: "player" }); await a.until((n) => n.mode === "player", 2000);
   a.say("minimise"); check("became a widget when minimised", await a.until((n) => n.mode === "widget", 3000));

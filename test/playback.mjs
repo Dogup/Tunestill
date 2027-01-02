@@ -64,7 +64,7 @@ try {
   await ui("document.querySelector(" + JSON.stringify(button) + ").click()");
   const back = await sample(tone, bookmark);
   test(back.time < bookmark + 15, "history resumes the real stream at its saved time");
-  app.say({ cmd: "hide" }); await pause(2200);
+  await app.hideInTray(); await pause(2200);
   const tray = await read();
   test(tray?.time > back.time + 1 && tray.audio > back.audio, "tray playback");
   app.say({ cmd: "toggle" }); await pause(500);

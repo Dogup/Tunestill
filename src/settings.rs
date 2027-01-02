@@ -10,6 +10,15 @@ use std::{io, path::Path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+pub enum CloseChoice {
+    #[default]
+    Ask,
+    Tray,
+    Quit,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Pin {
     #[default]
     Desktop,
@@ -43,6 +52,7 @@ pub struct Last {
 pub struct Settings {
     pub mode: Mode,
     pub pin: Pin,
+    pub close: CloseChoice,
     /// The player stays above all other windows. The widget has its own choice, `pin`.
     pub above: bool,
     /// Where the picture of the player lies.
@@ -72,7 +82,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mode: Mode::Player, pin: Pin::Desktop, above: false, place: Place::Up, theme: Theme::Light, scale: 1.0, volume: 60, fade: true, glass: false, layers: true, opacity: 65, blur: 50, folded: false, player_at: None, widget_at: None, horizon: false, orbit: false, windows_media: false, positions: Default::default(), last: None }
+        Self { mode: Mode::Player, pin: Pin::Desktop, close: CloseChoice::Ask, above: false, place: Place::Up, theme: Theme::Light, scale: 1.0, volume: 60, fade: true, glass: false, layers: true, opacity: 65, blur: 50, folded: false, player_at: None, widget_at: None, horizon: false, orbit: false, windows_media: false, positions: Default::default(), last: None }
     }
 }
 
@@ -120,6 +130,7 @@ mod tests {
             mode: Mode::Widget,
             pin: Pin::Top,
             volume: 35,
+            close: CloseChoice::Tray,
             widget_at: Some(Point { x: -40, y: 12 }),
             last: Some(Last { id: "iHzGIVI81H4".into(), list: Some("PLx".into()), t: 151.0, title: "Dönence".into(), next: vec![Song { id: "FyQ_5uLyFMo".into(), title: "Goca Dünya".into(), ..Song::default() }], ..Last::default() }),
             ..Settings::default()
@@ -132,6 +143,7 @@ mod tests {
     #[test]
     fn a_missing_file_gives_the_agreed_defaults() {
         let s = Settings::load(&file("missing"));
+        assert_eq!(s.close, CloseChoice::Ask);
         assert_eq!((s.mode, s.pin, s.theme, s.volume), (Mode::Player, Pin::Desktop, Theme::Light, 60));
         assert_eq!((s.fade, s.glass, s.layers, s.folded), (true, false, true, false));
     }

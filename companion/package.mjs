@@ -8,7 +8,7 @@ if(!process.argv[2])throw Error("Choose a new output folder");
 const out=resolve(process.argv[2]);
 await mkdir(out,{recursive:false});
 for(const file of ["manifest.json","start.js","remote.js","source.js","remote.css"])await copyFile(join(here,file),join(out,file));
-for(const file of ["app.js","format.js","frame.js","studio.js","studio.css","style.css","deck.js","patterns.js","lyrics.js","lineup.js"])
+for(const file of ["app.js","format.js","frame.js","studio.js","panel.js","panel-view.js","panel.css","prints.js","studio.css","style.css","deck.js","patterns.js","lyrics.js","lineup.js"])
   await copyFile(join(project,"ui",file),join(out,file));
 await copyFile(join(project,"assets","tunestill.png"),join(out,"tunestill.png"));
 await copyFile(join(project,"LICENSE"),join(out,"LICENSE.txt"));

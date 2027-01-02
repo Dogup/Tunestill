@@ -2287,7 +2287,7 @@ dependencies = [
 
 [[package]]
 name = "tunestill"
-version = "0.1.9-preview.5"
+version = "0.1.9-preview.6"
 dependencies = [
  "arboard",
  "muda",

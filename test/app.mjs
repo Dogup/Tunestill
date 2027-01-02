@@ -27,6 +27,17 @@ export function start(exe, data, more = {}) {
     for (const deadline = Date.now() + 5000; app.answers.length === n && Date.now() < deadline;) await pause(pollMs);
     try { return JSON.parse(app.answers[n]); } catch { return app.answers[n]; }
   };
+  // Close requests now show a decision card. Explicitly choose the tray in
+  // first-run tests. A visible decision card must not count as tray playback.
+  app.hideInTray = async () => {
+    app.say({cmd:"hide"});
+    for (let i = 0; i < 30; i++) {
+      const picked = await app.ask("(() => {if (document.documentElement.dataset.studio !== 'close') return false; document.querySelector('[data-confirm=tray]').click(); return true})()", "readui");
+      if (picked) return;
+      await pause(100);
+    }
+    throw Error("Close card did not become ready on the fresh profile");
+  };
   app.end = async () => { if (p.exitCode !== null) return p.exitCode === 0; app.say({ cmd: "quit" }); for (let i = 0; i < 40 && p.exitCode === null; i++) await pause(100); const ok = p.exitCode === 0; if (p.exitCode === null) p.kill(); return ok; };
   return app;
 }

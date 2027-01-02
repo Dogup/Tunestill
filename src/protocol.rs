@@ -167,6 +167,40 @@ pub fn parse_page(from: &str, body: &str) -> Option<PageEvent> {
     })))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Panel { Quick, Detail, Close, Off }
+
+/// Only presentation preferences can be applied by the studio. Playback and
+/// account data stay in the host. Keep this separate from the persisted file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Preferences {
+    pub theme: crate::settings::Theme,
+    pub place: crate::geometry::Place,
+    pub pin: crate::settings::Pin,
+    pub close: crate::settings::CloseChoice,
+    pub scale: u16,
+    pub above: bool,
+    pub fade: bool,
+    pub layers: bool,
+    pub folded: bool,
+    pub glass: bool,
+    pub opacity: u8,
+    pub blur: u8,
+    pub media: bool,
+}
+
+impl From<&crate::settings::Settings> for Preferences {
+    fn from(s: &crate::settings::Settings) -> Self {
+        Self {
+            theme:s.theme, place:s.place, pin:s.pin, close:s.close,
+            scale:(s.scale*100.).round() as u16, above:s.above, fade:s.fade,
+            layers:s.layers, folded:s.folded, glass:s.glass, opacity:s.opacity,
+            blur:s.blur, media:s.windows_media,
+        }
+    }
+}
+
 /// What our own interface asks for.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "cmd", rename_all = "lowercase")]
@@ -211,6 +245,10 @@ pub enum UiCommand {
     Player,
     Widget,
     Menu,
+    Panel { view: Panel },
+    Confirm { action: crate::settings::CloseChoice, remember: bool },
+    Preferences { value: Preferences, horizon: bool, orbit: bool },
+    Quick { id: String },
     Drag,
     Hide,
     Quit,
@@ -224,6 +262,10 @@ pub fn parse_ui(body: &str) -> Option<UiCommand> {
     if body.len() > 64 * 1024 { return None; }
     let cmd: UiCommand = serde_json::from_str(body).ok()?;
     Some(match cmd {
+        UiCommand::Quick { ref id } if !matches!(id.as_str(),
+            "shuffle"|"copy"|"sleep:off"|"sleep:15"|"sleep:30"|"sleep:60"|"sleep:song") => return None,
+        UiCommand::Preferences { ref value, .. } if !(80..=200).contains(&value.scale) ||
+            !(30..=95).contains(&value.opacity) || value.blur > 100 => return None,
         UiCommand::Seek { t } => UiCommand::Seek { t: seconds(t) },
         UiCommand::Skip { by } => UiCommand::Skip { by: by.clamp(-600.0, 600.0) },
         UiCommand::Volume { v } => UiCommand::Volume { v: v.clamp(0.0, 100.0).round() },
@@ -284,6 +326,21 @@ mod tests {
 
     fn state(extra: &str) -> String {
         format!(r#"{{"type":"state","id":"iHzGIVI81H4","title":"Time (You And I)","author":"Khruangbin","t":151.2,"d":370,"playing":true,"volume":62{extra}}}"#)
+    }
+
+    #[test]
+    fn studio_commands_are_bounded() {
+        assert!(parse_ui(r#"{"cmd":"quick","id":"quit"}"#).is_none());
+        assert!(parse_ui(r#"{"cmd":"quick","id":"extensions"}"#).is_none());
+        assert!(parse_ui(r#"{"cmd":"quick","id":"sleep:15"}"#).is_some());
+        assert!(parse_ui(r#"{"cmd":"confirm","action":"tray","remember":true}"#).is_some());
+        assert!(parse_ui(r#"{"cmd":"confirm","action":"quit","remember":"yes"}"#).is_none());
+        let mut p = Preferences::from(&crate::settings::Settings::default());
+        for (scale, valid) in [(100,true),(150,true),(24,false),(300,false)] {
+            p.scale = scale;
+            let json = serde_json::json!({"cmd":"preferences","value":p,"horizon":false,"orbit":false});
+            assert_eq!(parse_ui(&json.to_string()).is_some(),valid);
+        }
     }
 
     #[test]

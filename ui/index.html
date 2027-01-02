@@ -6,6 +6,7 @@
 <title>Tunestill</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="studio.css">
+<link rel="stylesheet" href="panel.css">
 </head>
 <body>
 <svg hidden>
@@ -96,7 +97,7 @@
       <button data-cmd="fold" id="fold" class="only-player" title="Hide the picture"><svg><use href="#i-fold"/></svg></button>
       <button data-cmd="widget" class="only-player" title="Shrink to widget"><svg><use href="#i-small"/></svg></button>
       <button data-cmd="player" class="only-widget" title="Open player"><svg><use href="#i-large"/></svg></button>
-      <button data-cmd="hide" class="only-player" title="Hide in the tray, the music goes on"><svg><use href="#i-close"/></svg></button>
+      <button data-cmd="hide" class="only-player" title="Close Tunestill"><svg><use href="#i-close"/></svg></button>
     </div>
     <div id="level" aria-hidden="true"><svg><use href="#i-sound"/></svg><i></i><b></b></div>
     <section class="deck" id="deck" aria-label="Deck" inert>
@@ -155,7 +156,7 @@
 <header id="bar">
   <button data-cmd="player" title="Go back without changing the song"><svg><use href="#i-back"/></svg>Back to Tunestill</button>
   <span id="bar-title">Click a video to play it in Tunestill</span>
-  <button data-cmd="hide" title="Hide in the tray"><svg><use href="#i-close"/></svg></button>
+  <button data-cmd="hide" title="Close Tunestill"><svg><use href="#i-close"/></svg></button>
 </header>
 <script type="module" src="app.js"></script>
 </body>

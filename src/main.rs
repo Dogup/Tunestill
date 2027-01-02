@@ -5,6 +5,7 @@ mod glass;
 mod menu;
 mod media;
 mod os;
+mod panel;
 mod taskbar;
 
 use tunestill::{
@@ -33,7 +34,7 @@ use tray_icon::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIc
 use wry::{MemoryUsageLevel, NewWindowResponse, PageLoadEvent, Rect, WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows, http::Response};
 
 const CLEAN: bool = cfg!(feature = "clean");
-const APP_NAME: &str = if CLEAN { "Tunestill Preview 5 Clean" } else { "Tunestill Preview 5" };
+const APP_NAME: &str = if CLEAN { "Tunestill Preview 6 Clean" } else { "Tunestill Preview 6" };
 
 /// What a program that starts itself again tells the new one.
 const AGAIN: &str = "--again";
@@ -116,6 +117,7 @@ impl Stall {
 }
 
 struct App {
+    overlay: Option<panel::Overlay>,
     window: Window,
     ui: WebView,
     youtube: Option<WebView>,
@@ -293,7 +295,7 @@ impl App {
         let track = settings.last.as_ref().map(|l| Track { id: l.id.clone(), title: l.title.clone(), author: l.author.clone(), t: l.t, d: l.d, volume: settings.volume, next: l.next.clone(), ..Track::default() });
         let history = store::load::<History>(&store::take_over(&data, "gecmis.json", "history.json")).cleaned();
         let mut app = Self {
-            ordered: None, screen_key: String::new(), reset_display: None, window, ui, youtube: None, waiting: None, leave_at: None, proxy, data, mode, small: mode, stage: Stage::new(mode, false), page_on: None, page_low: None,
+            overlay: None, ordered: None, screen_key: String::new(), reset_display: None, window, ui, youtube: None, waiting: None, leave_at: None, proxy, data, mode, small: mode, stage: Stage::new(mode, false), page_on: None, page_low: None,
             track, heard_at: Instant::now(), leaving: Vec::new(), repeat: None, muted: false, loud_at: None, marks: Default::default(), history, forgotten: None, position_known: false,
             sleep: Sleep::Off, told_minutes: None, told_title: String::new(), rescue: Rescue::default(), visits: Arc::default(), retry_at: None, retries: 0, by_itself: false, asked_for: None, spare: Vec::new(), seeking: None, resume_at: None, mending: None, skipped: 0, dozing_until: None, chose_at: None, quiet_until: None, tray_at: None,
             saved_at: Instant::now(), born: Instant::now(), leaving_for_good: false, dirty: false, raised: false, glide: None, glass: None, cut: Cut::default(), off: Point { x: 0, y: 0 }, deck: false, cards: 0, broken_at: None, stalled: None, shape_at: None, settings, tray, taskbar, media: None,
@@ -328,6 +330,7 @@ impl App {
     }
 
     fn enter(&mut self, mode: Mode) {
+        self.dismiss_panel();
         if mode == Mode::Browse { self.seeking = None; }
         if self.mode != mode {
             self.clear_away();
@@ -419,7 +422,7 @@ impl App {
 
     /// A widget let go near an edge slides the last few pixels into line with it.
     fn settle(&mut self) {
-        if self.mode != Mode::Widget || probing() { return; }
+        if self.mode != Mode::Widget || probing() || self.overlay.is_some() { return; }
         let (Ok(at), size, Some((x, y, w, h))) = (self.window.outer_position(), self.window.outer_size(), os::free_area(self.window.hwnd())) else { return };
         let zoom = self.window.scale_factor() * self.settings.scale;
         let at = Point { x: at.x, y: at.y };
@@ -499,6 +502,7 @@ impl App {
     /// Lays the glass behind the picture and cuts off what a folded player leaves empty.
     fn shape(&mut self) {
         self.shape_at = None;
+        if self.overlay.is_some() { return; }
         let (zoom, text) = (self.window.scale_factor() * self.settings.scale, os::text_scale());
         let folded = self.folded();
         self.crop(geometry::cut(self.mode, self.place(), folded, zoom, text));
@@ -563,7 +567,16 @@ impl App {
         let place = |view: &WebView, x: f64, y: f64, w: f64, h: f64| {
             let _ = view.set_bounds(Rect { position: LogicalPosition::new(x, y).into(), size: LogicalSize::new(w, h).into() });
         };
-        if self.mode == Mode::Browse {
+        if let Some(p) = &self.overlay {
+            let dpi = self.window.scale_factor();
+            let (width,height) = (p.bounds.w as f64/dpi,p.bounds.h as f64/dpi);
+            let _ = self.ui.zoom(p.zoom);
+            place(&self.ui,0.,0.,width,height);
+            if let Some(y) = &self.youtube {
+                if self.mode == Mode::Browse { place(y,width+20.,BAR,w,h-BAR); }
+                else { place(y,width+20.,0.,1180.,736.); }
+            }
+        } else if self.mode == Mode::Browse {
             let _ = self.ui.zoom(1.0);
             place(&self.ui, 0.0, 0.0, w, BAR);
             if let Some(y) = &self.youtube { place(y, 0.0, BAR, w, h - BAR); }
@@ -589,7 +602,7 @@ impl App {
     /// The keyboard belongs to the view in use, not to the empty window around it.
     fn focus_inside(&self) {
         if probing() { return; }
-        let _ = match &self.youtube { Some(y) if self.mode == Mode::Browse => y.focus(), _ => self.ui.focus() };
+        let _ = match &self.youtube { Some(y) if self.mode == Mode::Browse && self.overlay.is_none() => y.focus(), _ => self.ui.focus() };
     }
 
     /// Minimising turns the player into the desktop widget.
@@ -600,6 +613,7 @@ impl App {
     }
 
     fn hide(&mut self) {
+        self.dismiss_panel();
         if self.mode == Mode::Browse { self.leave_browse(None); }
         self.window.set_visible(false);
         let _ = self.ui.set_visible(false);
@@ -1330,7 +1344,9 @@ impl App {
         self.told_minutes = self.sleep.minutes(Instant::now());
         let sleep = if matches!(self.sleep, Sleep::AfterSong(_)) { serde_json::json!("song") } else { serde_json::json!(self.told_minutes) };
         let message = serde_json::json!({
-            "settings": { "mode": self.mode, "theme": if self.dark() { "dark" } else { "light" }, "waking": self.stage.waking() && !self.stage.in_front(), "sleep": sleep,
+            "settings": { "mode": self.mode, "prefs": protocol::Preferences::from(&self.settings),
+                "systemTheme": if self.window.theme() == tao::window::Theme::Dark { "dark" } else { "light" },
+                "tray": self.tray.is_some() || probing(), "sleepChoice": self.sleep.choice(), "theme": if self.dark() { "dark" } else { "light" }, "waking": self.stage.waking() && !self.stage.in_front(), "sleep": sleep,
                 "fade": self.settings.fade, "glass": self.settings.glass, "opacity": self.settings.opacity, "folded": self.folded(), "layers": self.settings.layers,
                 "place": self.place(), "beside": self.settings.horizon || self.settings.place != Place::Up, "horizon": self.settings.horizon && !self.deck, "orbit": self.settings.orbit,
                 "pinned": if self.mode == Mode::Widget { self.settings.pin == Pin::Top } else { self.settings.above } },
@@ -1431,7 +1447,7 @@ impl App {
                     self.page(&PageCommand::Lineup { id, next, edited });
                 }
             }
-            UiCommand::Ready => { self.tell_ui(None); self.tell_history(); self.tell_marks(); }
+            UiCommand::Ready => { self.dismiss_panel(); self.tell_ui(None); self.tell_history(); self.tell_marks(); }
             UiCommand::Toggle => self.toggle(),
             UiCommand::Next => self.next(),
             UiCommand::Prev => self.prev(),
@@ -1449,8 +1465,12 @@ impl App {
                 if self.mode == Mode::Browse { self.small = if self.small == Mode::Widget { Mode::Widget } else { to }; self.leave_browse(None); } else { self.enter(to); }
             }
             UiCommand::Drag => { self.glide = None; let _ = self.window.drag_window(); }
-            UiCommand::Menu => self.menu(false),
-            UiCommand::Hide => self.hide(),
+            UiCommand::Menu => { let _ = self.ui.evaluate_script("window.studio?.menu()"); }
+            UiCommand::Panel { view } => self.panel(view),
+            UiCommand::Confirm { action, remember } => return self.confirm_close(action, remember),
+            UiCommand::Preferences { value, horizon, orbit } => self.preferences(value,horizon,orbit),
+            UiCommand::Quick { id } => return self.chosen(&id),
+            UiCommand::Hide => return self.request_close(),
             UiCommand::Quit => return true,
             // Without an open song the line can still be moved: playing will start from there.
             UiCommand::Seek { t } => self.request_seek(t),
@@ -1704,7 +1724,10 @@ impl App {
                 if !second { if os::in_sight(self.window.hwnd()) { self.hide() } else { self.show() } }
             }
             Ev::Minimised => self.minimised(),
-            Ev::Rescaled => { self.lay_out(); self.shape(); }
+            Ev::Rescaled => {
+                if let Some(p) = &self.overlay { self.panel(p.view); }
+                else { self.lay_out(); self.shape(); }
+            }
             Ev::TrayMiddle => { if self.track.is_none() { self.show(); } return self.command(UiCommand::Toggle); }
             Ev::TrayMenu => self.menu(true),
             Ev::Dropped => self.settle(),
@@ -1782,6 +1805,10 @@ fn serve(path: &str) -> Response<Cow<'static, [u8]>> {
         "/app.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/app.js")),
         "/frame.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/frame.js")),
         "/deck.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/deck.js")),
+        "/panel.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/panel.js")),
+        "/panel-view.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/panel-view.js")),
+        "/panel.css" => ("text/css; charset=utf-8", include_bytes!("../ui/panel.css")),
+        "/prints.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/prints.js")),
         "/studio.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/studio.js")),
         "/studio.css" => ("text/css; charset=utf-8", include_bytes!("../ui/studio.css")),
         "/lyrics.js" => ("text/javascript; charset=utf-8", include_bytes!("../ui/lyrics.js")),
@@ -1827,7 +1854,7 @@ fn main() {
     event_loop.run(move |event, _, flow| {
         let leave = match event {
             Event::UserEvent(ev) => app.handle(ev),
-            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => { app.hide(); false }
+            Event::WindowEvent { event: WindowEvent::CloseRequested, .. } => app.request_close(),
             Event::WindowEvent { event: WindowEvent::ThemeChanged(_), .. } => { app.taskbar.renew(); app.tell_ui(None); false }
             Event::WindowEvent { event: WindowEvent::Focused(true), .. } => { app.focus_inside(); false }
             Event::WindowEvent { event: WindowEvent::ScaleFactorChanged { .. }, .. } => { let _ = app.proxy.send_event(Ev::Rescaled); false }
@@ -1835,7 +1862,7 @@ fn main() {
             Event::WindowEvent { event: WindowEvent::Moved(_), .. } if !probing() => {
                 // Where the whole window would be with the picture above. Asked anew: the message may be older than the last change.
                 let at = app.window.outer_position().ok().map(|at| Point { x: at.x - app.cut.left - app.off.x, y: at.y - app.cut.top - app.off.y });
-                let remember = app.mode != Mode::Browse && app.reset_display.is_none() && app.screen_key == app.screen_key();
+                let remember = app.overlay.is_none() && app.mode != Mode::Browse && app.reset_display.is_none() && app.screen_key == app.screen_key();
                 if remember && let Some(point) = at {
                     if app.settings.positions.len() >= 32 && !app.settings.positions.contains_key(&app.screen_key) { app.settings.positions.pop_first(); }
                     app.settings.positions.insert(app.screen_key.clone(), point);

@@ -4,6 +4,20 @@ import {open,look,pause,songs} from "./browser.mjs";
 const a=await open({offline:true}),js=a.js;
 const track={...songs.time,public:true,title:"Night (feat. Grey)",author:"Islands",playing:false,t:130,d:176};
 const shot=async name=>{if(process.env.SHOTS)await a.shot(process.env.SHOTS+"/"+name+".png")};
+// Emulate the host's temporary settings window without changing the song.
+const viewport=(width,height)=>a.call("Emulation.setDeviceMetricsOverride",{width,height,deviceScaleFactor:1,mobile:false});
+const click=async selector=>{
+  await a.click(selector);
+  if(selector==="#design")await viewport(700,544);
+  if(["#cancel","#save"].includes(selector))await viewport(654,170);
+  await pause(210);
+};
+const key=async value=>{
+  await a.key(value);
+  if(value==="v")await viewport(700,544);
+  if(value==="Escape")await viewport(654,170);
+  await pause(210);
+};
 const current="document.querySelector('#verses .current')";
 const visible=selector=>js(`(() => {
   const e=document.querySelector('${selector}'), r=e.getBoundingClientRect();
@@ -19,20 +33,20 @@ try{
     syncedLyrics:"[00:00]one\\n[02:05]The harbour lights\\n[02:17]a new day"}])}
    }`);
    await a.apply({track});
-   await a.click("#design");
+   await click("#design");
    assert(await visible("#s-online"));assert(await visible("#save"));
-   assert(await js("document.querySelector('#studio .pages').clientHeight >= 90"));
+   assert(await js("document.querySelector('#studio .pages').clientHeight >= 330"));
    await shot(place+"-panel");
    if(place==="left"){
-     await a.click("#save");
+     await click("#save");
      assert(await js("document.querySelector('#note').textContent.includes('Automatic lyrics')"));
      assert.equal(await js("calls"),0);
-     await a.key("v");await a.click("#s-online");await a.click("#cancel");
+     await key("v");await click("#s-online");await click("#cancel");
      assert.equal(await js("calls"),0);
-     await a.key("v");assert(!await js("document.querySelector('#s-online').checked"));
-     await a.click("#s-online");
+     await key("v");assert(!await js("document.querySelector('#s-online').checked"));
+     await click("#s-online");
    }
-   await a.click("#save");await a.mouse("mouseMoved",1,1);
+   await click("#save");await a.mouse("mouseMoved",1,1);
    assert(await a.until(current+"?.textContent==='The harbour lights'",10000),place);
    assert(await js("calls===1&&new URL(url).searchParams.get('track_name')==='Night'"));
    await pause(600);
@@ -41,36 +55,36 @@ try{
    await a.mouse("mouseMoved",330,85);await pause(280);
    assert(await visible("#verses .current"));assert(await visible("#design"));
    await shot(place+"-hover");
-   await a.click("#verses .current");
+   await click("#verses .current");
    assert((await a.sent()).some(m=>m.cmd==="seek"&&m.t===125));
-   await a.click("#design");
+   await click("#design");
    await js("document.getElementById('try').scrollIntoView({block:'center'})");
-   await a.click("#try");await pause(280);
-   assert(await js("document.querySelector('#studio').classList.contains('compare')&&getComputedStyle(document.querySelector('#studio')).backgroundImage==='none'"));
-   assert(await visible("#verses .current") || await js("document.querySelector('#verses .current')?.offsetHeight>0"));
-   await a.key("Escape");
-   assert(await js("document.querySelector('#studio').hidden"));
-   await a.key("v");
+   await click("#try");await pause(280);
+   assert(await visible("#wordsPreview b"));
+   assert.equal(await js("document.querySelector('#wordsPreview b').textContent"),"All the windows on the water");
    assert(await visible("#save"));
-   await js("document.getElementById('s-layout').scrollIntoView({block:'center'});document.getElementById('s-layout').focus()");
-   await a.key(place==="left"?"ArrowDown":"ArrowUp");
+   await key("Escape");
+   assert(await js("document.querySelector('#studio').hidden"));
+   await key("v");
+   assert(await visible("#save"));
    const expected=place==="left"?"sleeve":"light";
+   await click('[data-value="'+expected+'"]');
    assert.equal(await js("document.getElementById('s-layout').value"),expected);
-   await a.click("#save");
+   await click("#save");
    assert(!(await a.sent()).some(m=>m.cmd==="layout"));
    assert.equal(await js("document.documentElement.dataset.place"),place);
    await a.apply({track:{...track,id:"bbbbbbbbbbb",public:false}});
-   await a.key("v");await a.click("#save");
+   await key("v");await click("#save");
    assert(await js("document.querySelector('#note').textContent.includes('Public status unknown')"));
    assert(await js("calls===1&&document.querySelector('#verses').hidden"));
    await js("window.fetch=async()=>({ok:true,text:async()=>'[]'})");
    await a.apply({track:{...track,id:"ccccccccccc"}});
-   await a.key("v");await a.click("#save");
+   await key("v");await click("#save");
    assert(await a.until("document.querySelector('#note').textContent.includes('No matching lyrics')"));
    await shot(place+"-missing");
    await js("window.fetch=async()=>{throw Error('offline')}");
    await a.apply({track:{...track,id:"ddddddddddd"}});
-   await a.key("v");await a.click("#save");
+   await key("v");await click("#save");
    assert(await a.until("document.querySelector('#note').textContent.includes('Lyrics unavailable')"));
    console.log(place,"PASS");
  }
