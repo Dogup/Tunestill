@@ -15,7 +15,7 @@
   <a href="https://github.com/Dogup/Tunestill/releases/download/v0.1.9-preview.6/Tunestill-0.1.9-preview.6-Clean-Windows-x64.zip"><strong>Try Preview 6</strong></a>
 </p>
 
-![Tunestill in Preview 6 with stacked covers, a horizontal player, a small cover widget and the Yörünge widget](docs/desktop.png)
+![Tunestill Preview 6 on a moonlit desktop with a listener in red headphones, a horizontal player showing a vinyl record, a cable car widget and the Yörünge widget.](docs/desktop.png)
 
 <p align="center">
   Windows 10 &amp; 11 x64 &nbsp; · &nbsp; Portable ZIP &nbsp; · &nbsp; MIT
