@@ -1,98 +1,85 @@
-# Tunestill
+<p align="center">
+  <img src="assets/tunestill.png" width="68" alt="">
+</p>
 
-Tunestill is a small Windows player for YouTube music. The cover stays on screen while you listen. Minimise it and it becomes a widget on your desktop.
+<h1 align="center">Tunestill</h1>
 
-[Download Tunestill for Windows](https://github.com/Dogup/Tunestill/releases/latest)
+<p align="center">
+  <strong>Play music from YouTube on Windows.</strong><br>
+  The cover stays still. The music plays on.
+</p>
 
-![Tunestill playing a song, its open deck, the picture beside the panel, and two desktop widgets](docs/tunestill.png)
+<p align="center">
+  <a href="https://github.com/Dogup/Tunestill/releases/download/v0.1.8/Tunestill-0.1.8-Windows-x64.zip"><strong>Download 0.1.8</strong></a>
+  &nbsp; · &nbsp;
+  <a href="https://github.com/Dogup/Tunestill/releases/download/v0.1.9-preview.6/Tunestill-0.1.9-preview.6-Clean-Windows-x64.zip"><strong>Try Preview 6</strong></a>
+</p>
 
-With frosted glass on, your desktop shines through the pictures:
+![Tunestill in Preview 6 with stacked covers, a horizontal player, a small cover widget and the Yörünge widget](docs/desktop.png)
 
-![The player in two layouts and a widget with frosted glass, an orange sun on the desktop glowing through the pictures](docs/frosted-glass.png)
+<p align="center">
+  Windows 10 &amp; 11 x64 &nbsp; · &nbsp; Portable ZIP &nbsp; · &nbsp; MIT
+</p>
 
-*Both pictures are put together from the real interface. The songs, the artwork and the desktop are made up, and the blur is drawn to look as Windows does it.*
+## Start listening
 
-Extract the ZIP and run Tunestill.exe. Installation and administrator privileges are not required. The executable is unsigned and Windows may display a warning. Tunestill needs Windows 10 or 11 x64 with Microsoft Edge WebView2, which Windows 11 already has. It was tested on Windows 11 only.
+Extract the ZIP, run the player and paste a YouTube link with <kbd>Ctrl</kbd> + <kbd>V</kbd>. You can also drop a link on the cover or choose a song on YouTube inside the app.
 
-## Why
+Drag the cover to move the player. Double-click it to switch between the full player and a desktop widget.
 
-Leaving a browser open all day just to hear music costs memory and processor time for a picture nobody watches. Measured on one computer with the same video:
+- **[Stable 0.1.8](https://github.com/Dogup/Tunestill/releases/tag/v0.1.8)** · Run `Tunestill.exe` for stacked covers, chapters, history and [frosted glass](docs/frosted-glass.png). Includes uBlock Origin Lite.
+- **[0.1.9 Preview 6 Clean](https://github.com/Dogup/Tunestill/releases/tag/v0.1.9-preview.6)** · Run `Tunestill Preview 6 Clean.exe` for the version pictured here, with lyrics, queue editing and new ways to customise the player. It loads no extensions.
 
-| | Memory | Processor |
-| --- | --- | --- |
-| Tunestill, playing | 267 MB | 6% of one core |
-| Tunestill, after a long pause | 87 MB | under 1% |
-| The YouTube page open inside Tunestill | 435 MB | 15% of one core |
+Extract the preview into its own folder. It keeps a separate YouTube sign-in, history and settings. Both editions need Microsoft Edge WebView2. The executables are unsigned, so Windows may show a warning. [Setup and checksums](docs/guide.md#installation)
 
-Tunestill keeps the YouTube page visible to the browser engine until playback starts, then hides it to reduce rendering work. WebView2 chooses the audio buffer size. WebView2 may still decode some video in the background.
+## Find one song in a two-hour mix
 
-## Using it
+Click the track number beside the clock to see the chapters around the current song. Pick a title to jump straight there. If you paused to look, the player stays paused. Click the clock to switch between song time and mix time.
 
-Press **Choose a song on YouTube** and click a video. The real YouTube page opens in the same window and Tunestill returns to the player. To use your own account, sign in on that page.
+![The deck shows upcoming songs and recent plays on the left. On the right, Attic Lights is highlighted as track five of twelve in a mix.](docs/deck.png)
 
-- Paste a YouTube link with Ctrl+V, or drop one on the window.
-- The card right behind the picture is the next song. Click it to play it.
-- Click the back card, press **D** or use **Ctrl+F** to open the deck. Type a few words to filter tracks, upcoming songs and history on this computer. Try `baris manco` for Barış Manço. Use ↓ and Enter to choose a result. Enter in the search field searches YouTube. Esc closes the deck.
-- In a mix with chapters, the button beside the clock shows the track number. Click it to see the track list centred on the current song. Click a row to jump there. Paused music stays paused. **Up next & history** switches to the other cards.
-- Click the clock to switch between the full mix and the current track. The picture and the seek bar always show the whole recording. Repeat and the end timer apply to the whole mix.
-- For recordings of 15 minutes or more, the little play button with a time on a recent card continues from there. Click the rest of the card to play from the start. A visit shorter than 30 seconds into a recording keeps your old position. The last 30 seconds count as finished.
+**The queue lives behind the cover.** Click the next card to play it, or press <kbd>D</kbd> to search the deck. In Preview 6, drag a song into place, star it to hold its spot during **Shuffle**, or remove it and undo the edit. Changes stay in this queue. Your YouTube playlist and listening history stay intact.
 
-| Action | Result |
-| --- | --- |
-| Minimise, or double-click the picture | Switch to the desktop widget |
-| Drag the picture | Move the window |
-| The two buttons beside the title | Progress in black and white, and frosted glass. The menu has the opacity and blur under **Picture** |
-| The stack in the bar above the picture | Hide or show the cards of the next songs behind it |
-| The half-filled frame in that bar | Move the picture to the right of the panel, to the left, or back above it |
-| The pin in that bar | Keep Tunestill above all other windows |
-| The arrow in that bar | Hide the picture and keep only the panel. Click the strip that stays beside the panel to bring it back |
-| Point at Tunestill in the taskbar | Previous, play or pause, and next under the preview |
-| Mouse wheel | Volume |
-| Right-click | All options: repeat, shuffle, sleep timer, theme, picture, widget position |
-| Space, ← →, ↑ ↓ | Play or pause, 10 seconds, volume |
-| N, P, M, R, L, D | Next, previous, mute, repeat, like, deck |
+**Pick up where you left off.** For recordings of 15 minutes or longer, click the time on a recent card to resume. Click the rest of the card to start over.
 
-Closing the window hides Tunestill in the tray and the music goes on. To quit, right-click and choose **Quit Tunestill**.
+## Inside Preview 6
 
-## Privacy
+### Lyrics and artwork
 
-Tunestill has no server of its own and collects nothing. Your YouTube session, settings and the last 20 songs, including saved positions for long recordings, stay in `%LOCALAPPDATA%\Tunestill`. **Clear** under Recently played removes those entries and positions. The current song stays in settings so the player can open where you left it. When the music stops by itself, the time, the song and the reason are written to `breaks.txt` there; it is never sent anywhere. To remove everything, turn off start with Windows if you used it, quit Tunestill and delete that folder.
+<p align="center">
+  <a href="docs/lyrics.png"><img src="docs/lyrics.png" width="386" alt="Kılıf lyrics over the cover, with four layouts and timing controls"></a>
+  <a href="docs/patterns.png"><img src="docs/patterns.png" width="386" alt="Ginkgo leaves on the dark control panel and twelve illustrated patterns"></a>
+</p>
 
-For comparison, build with `cargo build --release --features clean`. This edition is labelled **Tunestill Temiz**. It opens beside the regular player, uses `%LOCALAPPDATA%\Tunestill Temiz` for its own session, settings and history, and loads no browser extensions. It leaves the Windows startup entry alone. Pause the first player before comparing the same recording. YouTube can still interrupt playback in either edition.
+**Follow the words.** Press <kbd>V</kbd> and choose **Işık**, **Kılıf**, **B yüzü** or **Ufuk**. Adjust the type, shading and timing. When synced lyrics are missing, the editor lets you try the layout with labelled sample text.
 
-## Ad blocking and extensions
+To fetch lyrics, enable **Automatic lyrics · LRCLIB** and click **Apply**. This is off by default. It sends the artist and title of eligible public tracks to LRCLIB.
 
-The ZIP includes an unmodified copy of [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), a separate program under GPL-3.0. It does not update itself inside Tunestill. A new version of Tunestill brings a newer copy along when there is one. When ads come back before that, replace the contents of `%LOCALAPPDATA%\Tunestill\extensions\ubol` with the latest `chromium.zip` and restart Tunestill. Other unpacked Chromium extensions go into their own folder next to it.
+**Give the cover and controls different textures.** Open **… → Appearance → Patterns**. Try a faint Ginkgo print on the panel, vinyl grooves on the cover or your own PNG. Set the strength of each layer separately. Hold the overlapping squares to compare with your saved design.
 
-Blocking ads is against the YouTube Terms of Service. To run Tunestill without it, delete the `extensions` folder from the extracted ZIP before the first start.
+### Quick controls and the Yörünge widget
 
-## Good to know
+<p align="center">
+  <a href="docs/quick-menu.png"><img src="docs/quick-menu.png" width="386" alt="Quick actions and settings below the horizontal player"></a>
+  <a href="docs/close.png"><img src="docs/close.png" width="386" alt="The close prompt offers background playback, quit and a remembered choice"></a>
+</p>
 
-Tunestill is an independent project and is not affiliated with YouTube or Google. It drives the normal YouTube page, so a change on YouTube's side can break it until Tunestill is updated.
+- **While you work** — Click **…** or right-click for repeat, shuffle, a sleep timer and the widget. The playback controls stay within reach while you edit settings.
+- **In widget mode** — Turn on **Yörünge** under **Window** for a circular progress ring and vertical controls. The player and widget remember their positions for each monitor setup. Enable media keys under **Keyboard → Windows media controls**.
+- **When you close the window** — Keep playing in the tray or quit. Tick **Don’t ask again** to remember your choice. To bring the prompt back, choose **Window → Close button → Ask every time → Apply**.
 
-If a seek stalls during playback, the player can reopen the recording once at the last position you chose. Pausing cancels this recovery. If the stream is stuck for more than two seconds, Tunestill asks the player to resume at the same position. If YouTube reports an error, Tunestill can reopen the recording up to three times in a row. It keeps the last playing position in memory so you hear as little of the previous passage as possible. A brief gap can still occur. You can press **Try again** to retry manually. Long recordings keep their saved position if the stream fails to start.
+*These views were captured from the Preview 6 interface with fictional tracks, artwork, wallpaper and sample text.*
 
-## Build
+## Playback and privacy
 
-Build on Windows x64 with [Rust](https://rustup.rs) and the Visual Studio C++ build tools. Run `./build.ps1` to create the release ZIP in `release`.
+Tunestill is written in Rust and uses YouTube’s own player in WebView2. Guest playback can still cut out around 44 seconds, and seeking can take longer than expected. The player tries to resume. [Playback notes](docs/guide.md#playback) · [Report a problem](https://github.com/Dogup/Tunestill/issues)
 
-```powershell
-cargo test --lib
-node --test test/ui.test.mjs test/youtube.test.mjs
-node test/page.mjs
-```
+Tunestill has no server of its own. Your settings, recent plays and saved positions live on this PC. [Local data and extensions](docs/guide.md#local-data)
 
-`test/page.mjs` clicks and types through the interface in an invisible Chrome using offline covers. The design decisions are in [DESIGN.md](DESIGN.md).
+## Build and explore
 
-Six more scripts drive an invisible, muted copy built with `cargo build --features probe`. Use a separate test profile for each script.
+The `main` branch builds the stable player. For the version in the screenshots, use the [Preview 6 source](https://github.com/Dogup/Tunestill/tree/v0.1.9-preview.6).
 
-- `node test/return.mjs <exe>` checks the first launch, loading an older history, seeking, quitting, reopening, using the resume button and clearing history. It creates its own temporary profile and blocks network lookups.
-- `node test/offline.mjs <exe> <empty folder>` checks what Tunestill does without a connection.
-- `node test/playback.mjs <exe> <empty folder>` checks live YouTube playback with a test tone and a spoken clip. It measures decoded audio and playback time across a pause, a seek, the widget, returning from history and hiding in the tray.
-- `node test/seek.mjs <exe> <empty folder>` checks distant seeks in both directions, including three quick changes of mind. It waits for decoded audio at the final destination.
-- `node test/continuity.mjs <exe> <empty folder>` follows a two-minute test tone, measuring media progress, page reloads and media-clock delays above 50 ms. It cannot measure speaker output. It distinguishes a recovery that held the position from an uninterrupted run.
-- `node test/e2e.mjs <exe> <empty folder>` uses the real YouTube. Run it again on the same folder with `second` and then `third` at the end for the other parts. Do not repeat it many times in a row: YouTube slows down anonymous sessions that start often.
+[Player guide and shortcuts](docs/guide.md) · [Build and tests](docs/guide.md#build-and-test) · [Design decisions](DESIGN.md) · [MIT licence](LICENSE)
 
-## License
-
-[MIT](LICENSE). The licences of the libraries used are in `THIRD-PARTY.txt` inside the ZIP.
+Tunestill is an independent project with no affiliation to YouTube or Google.
