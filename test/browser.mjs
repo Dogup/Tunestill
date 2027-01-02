@@ -75,8 +75,12 @@ export async function open({ offline = false } = {}) {
       const [width, height] = beside ? [654, 170] : size[message.settings.mode];
       await call("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false });
       await mouse("mouseMoved", 1, 1);
+      // Wait for this navigation's module, including on a busy Windows desktop.
+      await js("window.__oldTestPage = true");
       await call("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-      await pause(250);
+      if (!await app.until("!window.__oldTestPage && typeof window.tunestill?.apply === 'function'")) {
+        throw Error("The new player UI did not become ready");
+      }
       await app.apply(message);
       if (message.track && message.settings.mode !== "browse") await app.until("document.getElementById('still').complete && document.getElementById('still').naturalWidth > 0");
       await pause(420);

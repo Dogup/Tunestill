@@ -15,7 +15,7 @@ function symbol(name) {
 }
 
 /** While open the deck has two sides. Searching looks through both, without leaving the player. */
-export function createDeck(small, put) {
+export function createDeck(small, put, decorate) {
   let hand, dealt, mixId, showTracks = true;
   const seen = new IntersectionObserver((rows) => {
     for (const { isIntersecting, target } of rows) {
@@ -136,13 +136,16 @@ export function createDeck(small, put) {
       const group = (name, songs, recent) => {
         const part = make("section"), heading = make("h2", name);
         part.append(heading);
+        if (!recent && !searching) decorate?.(heading);
         for (const s of songs) {
-          if (used.has(s.id) || !matches(s)) continue;
+          if ((used.has(s.id) && (recent || !s.list)) || !matches(s)) continue;
           used.add(s.id);
-          part.append(sleeve(s, positions.get(s.id), i++));
+          const row=sleeve(s, positions.get(s.id), i++);
+          if (!recent && !searching) decorate?.(heading,row,s);
+          part.append(row);
         }
         const canClear = recent && !searching && songs.length;
-        if (part.childElementCount === 1 && !canClear) return;
+        if (part.childElementCount === 1 && !canClear && !heading.querySelector(".qe")) return;
         if (canClear) {
           if (part.childElementCount === 1) heading.textContent = "Listening history";
           const clear = make("button", "Clear");

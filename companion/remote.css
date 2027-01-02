@@ -1,0 +1,13 @@
+html { background:#e7e9e9; color-scheme:light }
+html[data-theme="dark"] { background:#101416; color-scheme:dark }
+#card { inset:12px }
+#card :is(#layers,#pin,#fold,#turn,#glass,[data-cmd="deck"]), #drop {display:none!important}
+[data-mode="widget"] #card {inset:8px}
+#card .tools {right:12px}
+#studio [hidden] {display:none!important}
+#connect {position:fixed;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;background:var(--sheet);padding:24px;z-index:10}
+#connect img {width:64px;height:64px;object-fit:contain}
+#connect b {font-size:21px;letter-spacing:-.5px;margin-top:12px}
+#connect p {max-width:260px;color:var(--soft);margin:6px 0 20px;line-height:1.5}
+#connect button {padding:9px 22px;background:var(--ink);color:var(--sheet);border-radius:10px;font-weight:600}
+@media(max-height:250px){#connect img,#connect b{display:none}#connect p{margin:0 0 8px}}

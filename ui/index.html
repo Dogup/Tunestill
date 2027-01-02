@@ -2,9 +2,10 @@
 <html lang="en" data-theme="light" data-mode="player" data-state="empty">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://i.ytimg.com data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src https://i.ytimg.com data:; connect-src https://lrclib.net; base-uri 'none'; form-action 'none'">
 <title>Tunestill</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="studio.css">
 </head>
 <body>
 <svg hidden>
@@ -79,7 +80,13 @@
       <div class="chip" id="states"><span id="on-repeat" title="This song repeats"><svg><use href="#i-repeat"/></svg></span><span id="on-sleep" title="Sleep timer"><svg><use href="#i-moon"/></svg><b></b></span></div>
       <div class="chip" id="place"><b></b><span></span></div>
     </div>
+    <div id="verses" hidden><section></section><button hidden>Back to current line</button></div>
+    <img id="disc" alt="" crossorigin="anonymous"><div id="orbit"><button data-cmd="toggle" title="Play or pause"><svg><use href="#i-play"/></svg></button>
+      <button data-cmd="next" title="Next"><svg><use href="#i-next"/></svg></button>
+      <button data-cmd="player" title="Return to player"><svg><use href="#i-large"/></svg></button>
+      <button data-cmd="prev" title="Previous"><svg><use href="#i-prev"/></svg></button></div>
     <div class="tools">
+      <button id="design" class="only-open only-player" title="Lyrics & design (V)"><svg viewBox="0 0 24 24"><path d="M4 5H20V17H12L7 21V17H4Z M8 9H16 M8 13H13"/></svg></button>
       <button data-cmd="deck" class="only-open" title="Open the deck: search, up next, recently played"><svg><use href="#i-deck"/></svg></button>
       <button data-cmd="browse" class="only-open" title="Open YouTube"><svg><use href="#i-page"/></svg></button>
       <button data-cmd="layers" id="layers" class="only-open"><svg><use href="#i-layers"/></svg></button>

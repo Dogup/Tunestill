@@ -96,6 +96,12 @@
   // A video that cannot be played has no id in the player, only in the address. The player may still
   // speak of the video before, so this has to stand for a moment.
   let refused = { id: null, since: 0 };
+  // One number for each load of the page, so that the app can tell a page from the one before it.
+  const load = quiet(() => performance.timeOrigin, 0);
+  function sessionHint() {
+    const value = quiet(() => window.ytcfg.get("LOGGED_IN"));
+    return typeof value === "boolean" ? value : null;
+  }
   function refusal(p) {
     const id = videoId(), why = quiet(() => p.getPlayerResponse().playabilityStatus, null);
     if (!id || !why?.status || why.status === "OK") { refused = { id: null, since: 0 }; return null; }
@@ -104,7 +110,7 @@
     cancelNavigation();
     // Asking for a sign-in is about the person, not about this video: the next one would ask as well.
     const gone = ["ERROR", "UNPLAYABLE", "LIVE_STREAM_OFFLINE"].includes(why.status);
-    return { type: "state", id, t: stoppedAt(id), volume: quiet(() => p.getVolume(), 100), muted: quiet(() => p.isMuted(), false), next: upcoming(p), playing: false, error: true, gone, reason: String(why.reason ?? "").trim() };
+    return { type: "state", id, page: load, signed_in: sessionHint(), t: stoppedAt(id), volume: quiet(() => p.getVolume(), 100), muted: quiet(() => p.isMuted(), false), next: upcoming(p), playing: false, error: true, gone, reason: String(why.reason ?? "").trim() };
   }
 
   function read() {
@@ -116,10 +122,18 @@
     const ids = quiet(() => p.getPlaylist(), null);
     const like = likeButton();
     const ad = p.classList.contains("ad-showing");
+    const session = sessionHint();
     const reason = v.currentTime === 0 && v.paused ? $(".ytp-error-content-wrap-reason") : null;
     if (!ad) readMix(data.video_id, quiet(() => p.getDuration(), 0));
     return {
       type: "state",
+      speed: v.playbackRate || 1,
+      signed_in: session,
+      page: load,
+      public: quiet(() => {
+        const info=p.getPlayerResponse(), m=info.microformat.playerMicroformatRenderer;
+        return info.videoDetails.videoId===data.video_id && m.isUnlisted===false && info.videoDetails.isPrivate===false;
+      },false),
       id: data.video_id,
       title: data.title || "",
       author: data.author || "",
@@ -128,12 +142,13 @@
       playing: !v.paused && !v.ended,
       ad,
       stuck: !v.paused && !v.ended && (v.readyState < 3 || !!v.seeking),
+      waited: !v.paused && v.readyState < 3 && waiting ? performance.now() - waiting : 0,
       live: !!data.isLive,
       muted: quiet(() => p.isMuted(), false),
       volume: fading ? fading.from : quiet(() => p.getVolume(), 100),
       repeat: v.loop,
       shuffle: shuffleButton()?.getAttribute("aria-pressed") === "true",
-      liked: quiet(() => window.ytcfg.get("LOGGED_IN"), false) && like ? like.getAttribute("aria-pressed") === "true" : null,
+      liked: session && like ? like.getAttribute("aria-pressed") === "true" : null,
       list: ids?.length ? {
         id: quiet(() => p.getPlaylistId(), "") || "",
         title: quiet(() => $("ytd-watch-flexy").data.contents.twoColumnWatchNextResults.playlist.playlist.title, ""),
@@ -161,8 +176,27 @@
   }
   // A hidden page can delay a timer by a second. An actual error can be
   // handed off immediately. Ordinary pauses and track changes still coalesce.
+  let errorWatch;
   function mediaEvent(e) {
     const v = e.target;
+    // YouTube sometimes paints the error after clearing the media element.
+    // Observe only this transition, never the entire watch page during playback.
+    const p = player();
+    if (v && p?.querySelector("video") === v) {
+      if (e.type === "playing") { errorWatch?.disconnect(); errorWatch = null; }
+      if (!errorWatch && (e.type === "emptied" || e.type === "pause") && v.paused &&
+          v.currentTime === 0 && stoppedAt(current()) && typeof MutationObserver !== "undefined") {
+        const done = () => { watch.disconnect(); if (errorWatch === watch) errorWatch = null; };
+        const watch = errorWatch = new MutationObserver(() => {
+          if (p !== player() || p.querySelector("video") !== v || !v.paused || v.currentTime !== 0) return done();
+          if ($(".ytp-error-content-wrap-reason")?.innerText?.trim()) {
+            done(); clearTimeout(timer); flush();
+          }
+        });
+        watch.observe(p, { childList: true, subtree: true, characterData: true });
+        setTimeout(done, 2000);
+      }
+    }
     // Seeks need an immediate start/finish signal. A background timer
     // can be a second late and make a completed seek look stalled.
     const seek = e.type === "seeking" || e.type === "seeked" || e.type === "playing";
@@ -213,8 +247,18 @@
       (ask.querySelector("#confirm-button button") ?? ask.querySelector("#confirm-button"))?.click();
     }
   }
+  // A page that fails before its first sound sends no media event with it. Without this look the app
+  // would hear of it only with the regular report, up to ten seconds later.
+  let failing = false;
+  function lookForError() {
+    const v = player()?.querySelector("video");
+    const now = !!v && v.paused && v.currentTime === 0 && !!$(".ytp-error-content-wrap-reason")?.innerText?.trim();
+    if (now && !failing) report();
+    failing = now;
+  }
   setInterval(() => {
     passAd();
+    lookForError();
     window._lact = Date.now(); // the person is listening, so YouTube should not stop the list
     goOn();
   }, 1000);
@@ -297,7 +341,7 @@
 
   // Give short waits time to resolve. If playback really stopped, ask the
   // player for this exact position once. Respect pauses and user seeks.
-  let stalled = 0, retried = null;
+  let stalled = 0, retried = null, waiting = 0;
   function cancelWait() {
     clearTimeout(stalled);
     stalled = 0;
@@ -316,14 +360,14 @@
       p.seekTo(p.getCurrentTime(), true);
     }, online ? 800 : 2400);
   }
-  document.addEventListener("waiting", (e) => checkWait(e.target, false), true);
+  document.addEventListener("waiting", (e) => { if (e.target === player()?.querySelector("video")) waiting = performance.now(); checkWait(e.target, false); }, true);
   for (const event of ["playing", "pause", "seeking", "emptied"]) {
-    document.addEventListener(event, (e) => { if (e.target === player()?.querySelector("video")) cancelWait(); }, true);
+    document.addEventListener(event, (e) => { if (e.target === player()?.querySelector("video")) { waiting = 0; cancelWait(); } }, true);
   }
   addEventListener("online", () => checkWait(player()?.querySelector("video"), true));
 
   // What may happen while the sound goes down without calling off the sleep.
-  const calm = ["volume", "hush", "loop", "like", "shuffle"];
+  const calm = ["captions", "lineup", "nudge", "volume", "hush", "loop", "like", "shuffle"];
   let going = null; // only the last choice may still load the page
   function cancelNavigation() {
     clearTimeout(going?.timer);
@@ -338,7 +382,34 @@
     if (!document.hidden || held.id !== current()) { held = null; return; }
     if (!e.target.paused) e.target.pause?.();
   }, true);
+  let override=null;
+  function chooseNext(p){
+    if(!override||current()!==override.id)return false;
+    const q=override;override=null;
+    if(q.next[0])run.jump(p,q.next[0]);else run.pause(p);
+    return true;
+  }
+  document.addEventListener("ended",e=>{
+    const p=player();
+    if(!override||!p||e.target!==p.querySelector("video")||e.target.loop||p.classList.contains("ad-showing")||current()!==override.id)return;
+    if(override.next.length&&upcoming(p)[0]?.id===override.next[0].id){override=null;return}
+    e.stopImmediatePropagation();
+    chooseNext(p);
+  },true);
   const run = {
+    captions(p){
+      const cc=p.querySelector(".ytp-subtitles-button");
+      if(cc?.getAttribute("aria-pressed")==="false"&&!cc.disabled)cc.click();
+    },
+    lineup(p,m){override=m.edited&&current()===m.id?m:null;},
+    /** Data is not coming. The player asks for it again when it is sent to the second it already waits at. */
+    nudge(p) {
+      const v = p.querySelector("video");
+      if (!v || v.paused || v.ended || v.seeking || v.readyState >= 3 || p.classList.contains("ad-showing")) return;
+      cancelWait();
+      retried = { id: current(), at: v.currentTime };
+      p.seekTo(p.getCurrentTime(), true);
+    },
     resume(p) { held = null; p.playVideo(); },
     pause(p) {
       const v = p.querySelector("video");
@@ -378,6 +449,7 @@
       p.playVideo();
     },
     onward(p) {
+      if(chooseNext(p))return;
       cancelNavigation();
       const list = quiet(() => p.getPlaylist(), null), button = $(".ytp-next-button");
       if (!list?.length && button) button.click(); else p.nextVideo();
@@ -415,6 +487,10 @@
   let stopped = false; // with a key of the keyboard or the headphones
   document.addEventListener("playing", () => { stopped = false; }, true);
   function mediaKeys() {
+    quiet(()=>{const data=player().getVideoData();
+      if(data.title&&!navigator.mediaSession.metadata?.artwork?.length)
+        navigator.mediaSession.metadata=new MediaMetadata({title:data.title,artist:data.author||"",artwork:[{src:"https://i.ytimg.com/vi/"+data.video_id+"/hqdefault.jpg",type:"image/jpeg"}]});
+    });
     const key = (name, f) => quiet(() => navigator.mediaSession.setActionHandler(name, () => { const p = player(); if (p) { cancelWait(); endFade(p); f(p); report(); } }));
     key("pause", (p) => { stopped = true; run.pause(p); });
     key("play", (p) => { stopped = false; run.resume(p); });

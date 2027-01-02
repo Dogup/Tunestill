@@ -17,6 +17,7 @@ pub enum Told {
     Ready,
     /// The same name the menu uses for it.
     Pressed(&'static str),
+    Displays,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -80,6 +81,7 @@ unsafe extern "system" fn watch(window: HWND, message: u32, w: WPARAM, l: LPARAM
     if message == *READY.get_or_init(|| unsafe { RegisterWindowMessageW(w!("TaskbarButtonCreated")) }) {
         listener(Told::Ready);
     }
+    if message == 0x007e { listener(Told::Displays); } // WM_DISPLAYCHANGE
     if message == WM_COMMAND && (w.0 >> 16) as u32 == THBN_CLICKED && let Some(name) = (w.0 as u32 & 0xffff).checked_sub(FIRST).and_then(|n| NAMES.get(n as usize)) {
         listener(Told::Pressed(name));
         return LRESULT(0);

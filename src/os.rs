@@ -17,7 +17,7 @@ use windows::{
 
 /// Second copies knock on the first one and leave. `patient`: the first one is just about to close, so wait for that.
 pub fn first_copy(patient: bool, on_knock: impl Fn() + Send + 'static) -> bool {
-    let name = if crate::CLEAN { w!("Local\\Tunestill.Clean.goster") } else { w!("Local\\Kare.goster") };
+    let name = if crate::CLEAN { w!("Local\\Tunestill.Preview019d.Clean.goster") } else { w!("Local\\Tunestill.Preview019d.goster") };
     for _ in 0..if patient { 100 } else { 0 } {
         let Ok(event) = (unsafe { OpenEventW(SYNCHRONIZATION_SYNCHRONIZE, false, name) }) else { break };
         let _ = unsafe { CloseHandle(event) };
@@ -147,33 +147,6 @@ pub fn in_sight(window: isize) -> bool {
     unsafe {
         IsWindowVisible(window).as_bool() && !IsIconic(window).as_bool() && GetWindowRect(window, &mut r).is_ok()
             && GetAncestor(WindowFromPoint(POINT { x: (r.left + r.right) / 2, y: r.bottom - (r.bottom - r.top) / 4 }), GA_ROOT) == window
-    }
-}
-
-const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
-
-fn start_line() -> Option<String> {
-    Some(format!("\"{}\" --widget", std::env::current_exe().ok()?.display()))
-}
-
-/// False as well when the program was moved: Windows would look for it in the old place.
-pub fn starts_with_windows() -> bool {
-    windows_registry::CURRENT_USER.open(RUN).and_then(|k| k.get_string("Tunestill")).ok().is_some_and(|v| Some(v) == start_line())
-}
-
-pub fn start_with_windows(on: bool) -> bool {
-    let Ok(key) = windows_registry::CURRENT_USER.create(RUN) else { return false };
-    if !on {
-        return key.remove_value("Tunestill").is_ok();
-    }
-    start_line().is_some_and(|line| key.set_string("Tunestill", line).is_ok())
-}
-
-/// The start entry of the time when the program was called Kare would open the old program. It becomes an entry for this one.
-pub fn renew_start_entry() {
-    let Ok(key) = windows_registry::CURRENT_USER.create(RUN) else { return };
-    if key.get_string("Kare").is_ok_and(|line| line.ends_with(r#"\Kare.exe" --widget"#)) && start_with_windows(true) {
-        let _ = key.remove_value("Kare");
     }
 }
 

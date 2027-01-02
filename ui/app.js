@@ -100,6 +100,7 @@ async function showSong(id) {
   if (shownId !== id) return;
   put($("ghost"), onScreen);
   put($("still"), s);
+  put($("disc"), s);
   onScreen = s;
   paintAccent(s);
   move(front, way);
@@ -144,7 +145,7 @@ let trackClock = false; // the rail and the picture always span the whole record
 
 function seconds() {
   if (!track) return 0;
-  const run = track.playing && !track.ad && !track.stuck ? (performance.now() - heardAt) / 1000 : 0;
+  const run = track.playing && !track.ad && !track.stuck ? (performance.now() - heardAt) / 1000 * (track.speed || 1) : 0;
   return Math.min(track.d || Infinity, track.t + run);
 }
 
@@ -170,6 +171,7 @@ function drawTime(at = seconds()) {
   $("clock").title = !canSwitch ? "" : local ? "Track time · Show full mix time" : "Mix time · Show track time";
   $("clock").setAttribute("aria-pressed", String(local));
   $("clock").setAttribute("aria-label", [canSwitch ? (local ? "Track time" : "Mix time") : "", $("now").textContent, $("total").textContent].join(" ").trim());
+  root.style.setProperty("--orbit-angle", (part*360)+"deg");
   $("seek").disabled = !d || !!(track?.live || track?.ad || track?.error);
   if (!dragging) $("seek").value = Math.round(part * 1000);
   $("seek").setAttribute("aria-valuetext", track?.live ? "Live" : `${clock(at)} of ${clock(d)}`);
@@ -180,7 +182,7 @@ function tick() {
   clearTimeout(ticking);
   if (!track?.playing || document.hidden || root.dataset.mode === "browse") return;
   if (!dragging) drawTime();
-  if (chapterAt(chapters(), seconds()) !== chapter) { showWords(); fit(); deck.current(chapter); move(words, "enter"); }
+  if (chapterAt(chapters(), seconds()) !== chapter) { studio.update(track,settings); showWords(); fit(); deck.current(chapter); move(words, "enter"); }
   ticking = setTimeout(tick, 1000);
 }
 document.addEventListener("visibilitychange", tick);
@@ -293,7 +295,12 @@ function showLevel() {
 }
 
 /* ---------- the deck ---------- */
-const deck = createDeck(small, put);
+import {createLineup} from "./lineup.js";
+import {createStudio} from "./studio.js";
+const lineup=createLineup(send,items=>{if(track){track.next=items;render()}});
+const deck = createDeck(small, put, lineup.decorate);
+const studio=createStudio({send,seconds,seek:seekTo,chapters,closeDeck:()=>openDeck(false)});
+window.studio=studio;
 function dealCards() { deck.show(track, chapters(), chapter, past); }
 
 let keyboard = false;
@@ -354,10 +361,12 @@ window.tunestill = {
       if (track?.id !== m.track.id) { dragging = false; trackClock = false; }
       const turned = track?.id === m.track.id && track.muted !== m.track.muted;
       track = m.track;
+      lineup.hear(track);
       heardAt = performance.now();
       if (turned) showLevel();
     }
     render();
+    studio.update(track,settings);
   },
 };
 
@@ -445,6 +454,7 @@ function seekTo(t) {
   fit();
   drawTime(t);
   deck.current(chapter);
+  studio.seek();
   send({ cmd: "seek", t });
 }
 const wanted = () => (seek.value / 1000) * (track?.d || 0);

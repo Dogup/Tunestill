@@ -10,7 +10,6 @@ pub struct Facts<'a> {
     pub mode: Mode,
     pub track: Option<&'a Track>,
     pub sleep: &'a str,
-    pub autostart: bool,
     /// Opened from the tray, where there are no buttons to press.
     pub tray: bool,
     pub active: bool,
@@ -70,7 +69,12 @@ fn build(f: &Facts) -> muda::Result<Menu> {
         menu.append(&item("prev", "Previous", true))?;
         menu.append(&line())?;
     }
-    menu.append(&item("browse", "Choose a song on YouTube", f.mode != Mode::Browse))?;
+    let browse = match f.track.and_then(|t| t.signed_in) {
+        Some(false) => "Open YouTube · Guest · Sign in…",
+        Some(true) => "Open YouTube · Signed in",
+        None => "Open YouTube · Choose a song…",
+    };
+    menu.append(&item("browse", browse, f.mode != Mode::Browse))?;
     if f.mode == Mode::Player {
         menu.append(&item("widget", "Shrink to widget", true))?;
     } else {
@@ -86,14 +90,16 @@ fn build(f: &Facts) -> muda::Result<Menu> {
     menu.append(&line())?;
     menu.append(&tick("above", "Keep the player on top", true, f.settings.above))?;
     menu.append(&place)?;
+    menu.append(&item("studio", "Lyrics & design…    V", f.mode != Mode::Browse))?;
+    menu.append(&tick("media", "Windows media controls", true, f.settings.windows_media))?;
     menu.append(&look)?;
     menu.append(&picture)?;
     menu.append(&size)?;
     if !crate::CLEAN {
-        menu.append(&tick("autostart", "Start with Windows", true, f.autostart))?;
+
         menu.append(&item("extensions", "Open extensions folder", true))?;
     }
     menu.append(&line())?;
-    menu.append(&item("quit", "Quit Tunestill", true))?;
+    menu.append(&item("quit", "Quit Tunestill Preview 4", true))?;
     Ok(menu)
 }

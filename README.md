@@ -1,8 +1,17 @@
-# Tunestill
+# Tunestill · 0.1.9 Preview 4 Clean
 
-Tunestill is a small Windows player for YouTube music. The cover stays on screen while you listen. Minimise it and it becomes a widget on your desktop.
+A small Windows player for YouTube music. Minimise the cover to keep a widget on your desktop.
 
-[Download Tunestill for Windows](https://github.com/Dogup/Tunestill/releases/latest)
+[Download Preview 4 Clean for Windows x64](https://github.com/Dogup/Tunestill/releases/download/v0.1.9-preview.4/Tunestill-0.1.9-preview.4-Clean-Windows-x64.zip) · [Stable version](https://github.com/Dogup/Tunestill/releases/latest)
+
+Extract the ZIP and run **Tunestill Preview 4 Clean.exe**. This preview has its own settings, sign-in and history. It loads no extensions and includes no ad blocker.
+
+- Press **V** in the full player to open **Lyrics & design**. Enable **Automatic lyrics · LRCLIB** and click **Apply**. For supported public tracks, Tunestill looks for timed lyrics first. Try **Next match** if available or adjust **Timing**. Use **Colour** and **Patterns** to customise the panel and artwork, including your own PNG.
+- Press **D** to edit upcoming tracks. Pin a song to keep its place during **Shuffle**, drag it to move it or remove it from this queue. **Undo** brings back the last edit. Your YouTube playlist and listening history stay intact.
+- Right-click and enable **Windows media controls** for media keys and Windows playback controls. The player and widget remember their positions separately for different screen layouts.
+- If YouTube cuts off a guest stream, the player tries to resume and no longer stops just because it was the third cut. Interruptions and slow seeks still occur. See [measurements and limitations](docs/recovery-measurements.md).
+
+The screenshots and resource measurements below are from the stable version.
 
 ![Tunestill playing a song, its open deck, the picture beside the panel, and two desktop widgets](docs/tunestill.png)
 
@@ -12,7 +21,7 @@ With frosted glass on, your desktop shines through the pictures:
 
 *Both pictures are put together from the real interface. The songs, the artwork and the desktop are made up, and the blur is drawn to look as Windows does it.*
 
-Extract the ZIP and run Tunestill.exe. Installation and administrator privileges are not required. The executable is unsigned and Windows may display a warning. Tunestill needs Windows 10 or 11 x64 with Microsoft Edge WebView2, which Windows 11 already has. It was tested on Windows 11 only.
+Installation and administrator privileges are not required. The executable is unsigned and Windows may display a warning. Tunestill needs Windows 10 or 11 x64 with Microsoft Edge WebView2, which Windows 11 already has. It was tested on Windows 11 only.
 
 ## Why
 
@@ -56,37 +65,36 @@ Closing the window hides Tunestill in the tray and the music goes on. To quit, r
 
 ## Privacy
 
-Tunestill has no server of its own and collects nothing. Your YouTube session, settings and the last 20 songs, including saved positions for long recordings, stay in `%LOCALAPPDATA%\Tunestill`. **Clear** under Recently played removes those entries and positions. The current song stays in settings so the player can open where you left it. When the music stops by itself, the time, the song and the reason are written to `breaks.txt` there; it is never sent anywhere. To remove everything, turn off start with Windows if you used it, quit Tunestill and delete that folder.
+This preview keeps its own YouTube session, settings and listening history in `%LOCALAPPDATA%\Tunestill Preview 4 Clean`. Clear under Recently played removes history entries and resume positions. Settings retain the current song. The local breaks.txt file records the time, position, interruption category and recovery duration. It omits video IDs.
 
-For comparison, build with `cargo build --release --features clean`. This edition is labelled **Tunestill Temiz**. It opens beside the regular player, uses `%LOCALAPPDATA%\Tunestill Temiz` for its own session, settings and history, and loads no browser extensions. It leaves the Windows startup entry alone. Pause the first player before comparing the same recording. YouTube can still interrupt playback in either edition.
+Automatic lyrics are off by default. When enabled, the player sends the title and artist of verified public recordings or chapters to LRCLIB. A result stays in memory for the current recording. Timing adjustments and hidden matches are stored locally by recording and chapter. Use **Clear timing & hidden matches**, then **Apply** to remove them. To remove the entire preview profile, quit Preview 4 Clean from the tray first and delete only its own folder.
 
-## Ad blocking and extensions
+## Optional browser remote
 
-The ZIP includes an unmodified copy of [uBlock Origin Lite](https://github.com/uBlockOrigin/uBOL-home), a separate program under GPL-3.0. It does not update itself inside Tunestill. A new version of Tunestill brings a newer copy along when there is one. When ads come back before that, replace the contents of `%LOCALAPPDATA%\Tunestill\extensions\ubol` with the latest `chromium.zip` and restart Tunestill. Other unpacked Chromium extensions go into their own folder next to it.
-
-Blocking ads is against the YouTube Terms of Service. To run Tunestill without it, delete the `extensions` folder from the extracted ZIP before the first start.
+The experimental Chrome remote is separate from the Windows download. Run `node companion/package.mjs ../Tunestill-Remote` to create an unpacked extension. It attaches when explicitly clicked on a YouTube watch tab. The tab handles playback and seeking. The remote has no native Windows controls, queue editing or lyric lookup.
 
 ## Good to know
 
 Tunestill is an independent project and is not affiliated with YouTube or Google. It drives the normal YouTube page, so a change on YouTube's side can break it until Tunestill is updated.
 
-If a seek stalls during playback, the player can reopen the recording once at the last position you chose. Pausing cancels this recovery. If the stream is stuck for more than two seconds, Tunestill asks the player to resume at the same position. If YouTube reports an error, Tunestill can reopen the recording up to three times in a row. It keeps the last playing position in memory so you hear as little of the previous passage as possible. A brief gap can still occur. You can press **Try again** to retry manually. Long recordings keep their saved position if the stream fails to start.
+If a seek stalls during playback, the player can reopen the recording at the last position you chose. Pausing cancels this recovery. If the stream is stuck for more than a second, Tunestill asks the player to resume at the same position, and after two seconds it reopens the recording. All of this happens up to three times in a row without music in between. A fresh page that fails at once is given two, then six seconds before the next try. It keeps the last playing position in memory so you hear as little of the previous passage as possible. A brief gap can still occur. You can press **Try again** to retry manually. Long recordings keep their saved position if the stream fails to start.
 
 ## Build
 
-Build on Windows x64 with [Rust](https://rustup.rs) and the Visual Studio C++ build tools. Run `./build.ps1` to create the release ZIP in `release`.
+Build on Windows x64 with [Rust](https://rustup.rs) and the Visual Studio C++ build tools. For this edition use `cargo build --release --locked --features clean --target x86_64-pc-windows-msvc`. The separate `build.ps1` script rebuilds the **non-Clean** package, deletes the existing release directory and downloads uBlock Origin Lite.
 
 ```powershell
 cargo test --lib
-node --test test/ui.test.mjs test/youtube.test.mjs
+node --test test/*.test.mjs
 node test/page.mjs
 ```
 
 `test/page.mjs` clicks and types through the interface in an invisible Chrome using offline covers. The design decisions are in [DESIGN.md](DESIGN.md).
 
-Six more scripts drive an invisible, muted copy built with `cargo build --features probe`. Use a separate test profile for each script.
+The following scripts drive an invisible, muted copy built with `cargo build --features probe`. Use a separate test profile for each script.
 
 - `node test/return.mjs <exe>` checks the first launch, loading an older history, seeking, quitting, reopening, using the resume button and clearing history. It creates its own temporary profile and blocks network lookups.
+- `node test/recovery.mjs <exe> <empty folder>` breaks the stream in several ways on a fake watch page on this computer and measures how long the silence lasts. It needs `openssl`, no network, and about six minutes. `--measure` prints the numbers without judging them, to compare two builds. A busy processor adds seconds, so compare them in turns.
 - `node test/offline.mjs <exe> <empty folder>` checks what Tunestill does without a connection.
 - `node test/playback.mjs <exe> <empty folder>` checks live YouTube playback with a test tone and a spoken clip. It measures decoded audio and playback time across a pause, a seek, the widget, returning from history and hiding in the tray.
 - `node test/seek.mjs <exe> <empty folder>` checks distant seeks in both directions, including three quick changes of mind. It waits for decoded audio at the final destination.

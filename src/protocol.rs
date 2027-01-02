@@ -31,6 +31,17 @@ pub struct Track {
     /// The person has just chosen something on the page or with a media key.
     #[serde(skip_serializing)]
     pub hand: bool,
+    pub public: bool,
+    /// Local menu hint only. Unknown on pages without an explicit status.
+    #[serde(skip_serializing)]
+    pub signed_in: Option<bool>,
+    /// Which load of the page this comes from. 0 when it does not say.
+    #[serde(skip_serializing)]
+    pub page: f64,
+    /// How many milliseconds it had been waiting for data when this was sent. Timers of a hidden page come late.
+    #[serde(skip_serializing)]
+    pub waited: u16,
+    pub speed: f64,
     /// The person stopped it with a key of the keyboard or the headphones.
     #[serde(skip_serializing)]
     pub stop: bool,
@@ -86,6 +97,11 @@ struct RawTrack {
     muted: bool,
     stuck: bool,
     hand: bool,
+    public: bool,
+    signed_in: Option<bool>,
+    page: f64,
+    waited: f64,
+    speed: f64,
     stop: bool,
     error: bool,
     gone: bool,
@@ -104,7 +120,7 @@ fn seconds(v: f64) -> f64 {
 
 pub fn parse_page(from: &str, body: &str) -> Option<PageEvent> {
     let url = url::Url::parse(from).ok()?;
-    if url.scheme() != "https" || url.host_str() != Some("www.youtube.com") || body.len() > 64 * 1024 {
+    if url.scheme() != "https" || url.host_str() != Some("www.youtube.com") || url.port().is_some() || !url.username().is_empty() || url.password().is_some() || body.len() > 64 * 1024 {
         return None;
     }
     let raw = match serde_json::from_str(body).ok()? {
@@ -133,6 +149,11 @@ pub fn parse_page(from: &str, body: &str) -> Option<PageEvent> {
         muted: raw.muted,
         stuck: raw.stuck,
         hand: raw.hand,
+        public: raw.public,
+        signed_in: raw.signed_in,
+        waited: raw.waited.clamp(0.0, 2000.0) as u16,
+        page: if raw.page.is_finite() { raw.page } else { 0.0 },
+        speed: if (0.1..=8.0).contains(&raw.speed) { raw.speed } else { 1.0 },
         stop: raw.stop,
         error: raw.error,
         gone: raw.error && raw.gone,
@@ -150,6 +171,8 @@ pub fn parse_page(from: &str, body: &str) -> Option<PageEvent> {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(tag = "cmd", rename_all = "lowercase")]
 pub enum UiCommand {
+    Layout { horizon: bool, orbit: bool },
+    Lineup { id: String, next: Vec<Song>, edited: bool },
     Toggle,
     Prev,
     Next,
@@ -183,6 +206,7 @@ pub enum UiCommand {
     /// The deck needs the room above the panel, also when the picture lies beside it.
     Deck { open: bool },
     Ready,
+    Captions,
     Browse,
     Player,
     Widget,
@@ -192,13 +216,22 @@ pub enum UiCommand {
     Quit,
 }
 
+pub fn ui_origin(from: &str) -> bool {
+    matches!(from, "http://tunestill.localhost/" | "tunestill://localhost/")
+}
+
 pub fn parse_ui(body: &str) -> Option<UiCommand> {
+    if body.len() > 64 * 1024 { return None; }
     let cmd: UiCommand = serde_json::from_str(body).ok()?;
     Some(match cmd {
         UiCommand::Seek { t } => UiCommand::Seek { t: seconds(t) },
         UiCommand::Skip { by } => UiCommand::Skip { by: by.clamp(-600.0, 600.0) },
         UiCommand::Volume { v } => UiCommand::Volume { v: v.clamp(0.0, 100.0).round() },
         UiCommand::Song(song) => UiCommand::Song(song.cleaned()?),
+        UiCommand::Lineup {id, next, edited} => {
+            if !is_video_id(&id) || next.len() > 4 || (!edited && !next.is_empty()) { return None; }
+            UiCommand::Lineup { id, next: next.into_iter().map(Song::cleaned).collect::<Option<Vec<_>>>()?, edited }
+        }
         UiCommand::Resume { id } if !is_video_id(&id) => return None,
         UiCommand::Link { text } => UiCommand::Link { text: short(&text.replace(char::is_control, " "), 4000) },
         UiCommand::Find { text } => UiCommand::Find { text: short(text.trim(), 200) },
@@ -210,6 +243,9 @@ pub fn parse_ui(body: &str) -> Option<UiCommand> {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "cmd", rename_all = "lowercase")]
 pub enum PageCommand {
+    Lineup { id: String, next: Vec<Song>, edited: bool },
+    /// Asks the player once more for the second it is waiting at.
+    Nudge,
     Resume,
     Pause,
     Next,
@@ -223,7 +259,6 @@ pub enum PageCommand {
     /// Another song of the open list.
     Jump { id: String },
     Seek { t: f64 },
-    Skip { by: f64 },
     Volume { v: u8 },
     Hush { on: bool, v: u8 },
     Loop { on: bool },
@@ -233,6 +268,7 @@ pub enum PageCommand {
     Fade { s: u8 },
     /// Keeps the music going in YouTube's own corner player.
     Corner,
+    Captions,
     Search { text: String },
 }
 
@@ -306,6 +342,19 @@ mod tests {
         assert_eq!(page_script(&PageCommand::Seek { t: 12.5 }), r#"window.__tunestill?.run({"cmd":"seek","t":12.5})"#);
         assert_eq!(page_script(&PageCommand::Hush { on: true, v: 40 }), r#"window.__tunestill?.run({"cmd":"hush","on":true,"v":40})"#);
         assert_eq!(page_script(&PageCommand::Search { text: r#"a"});alert(1)//"#.into() }), r#"window.__tunestill?.run({"cmd":"search","text":"a\"});alert(1)//"})"#);
+    }
+
+    #[test]
+    fn only_local_card_messages_and_bounded_edits_are_accepted() {
+        assert!(ui_origin("http://tunestill.localhost/"));
+        assert!(ui_origin("tunestill://localhost/"));
+        assert!(!ui_origin(YT));
+        assert!(parse_page("https://www.youtube.com:8000/", &state("")).is_none());
+        assert!(parse_ui(&" ".repeat(65537)).is_none());
+        let song=serde_json::json!({"id":"FyQ_5uLyFMo","title":"a","author":"b"});
+        let msg=|count| serde_json::json!({"cmd":"lineup","id":"iHzGIVI81H4","edited":true,"next":vec![song.clone();count]}).to_string();
+        assert!(parse_ui(&msg(4)).is_some());
+        assert!(parse_ui(&msg(5)).is_none());
     }
 
     #[test]

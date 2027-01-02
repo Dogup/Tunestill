@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "minimum_chrome_version": "116",
+  "name": "Tunestill · Chrome",
+  "version": "0.1.9.3",
+  "description": "Control the YouTube tab you select with Tunestill. The browser keeps playing the original recording.",
+  "permissions": [
+    "activeTab",
+    "scripting"
+  ],
+  "action": {
+    "default_title": "Tunestill · Connect this YouTube tab"
+  },
+  "background": {
+    "service_worker": "start.js"
+  },
+  "icons": {
+    "128": "tunestill.png"
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self'; object-src 'none'; connect-src 'none'; img-src 'self' data: https://i.ytimg.com; base-uri 'none'; frame-src 'none'"
+  }
+}

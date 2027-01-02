@@ -55,7 +55,7 @@ function page({ url = "https://www.youtube.com/watch?v=iHzGIVI81H4", framed = fa
     KeyboardEvent: class { constructor(type, more) { Object.assign(this, more, { type }); } },
     Event: class { constructor(type) { this.type = type; } }, encodeURIComponent,
     clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); },
-    URLSearchParams, TextEncoder, Date: Clock,
+    URLSearchParams, TextEncoder, Date: Clock, performance: { timeOrigin: 7, now: () => now },
     navigator: { mediaSession: { setActionHandler(k, f) { keys[k] = f; } } },
   };
   w.window = w;
@@ -82,6 +82,38 @@ test("stays out of frames and the Google sign-in page", () => {
   assert.equal(page({ url: "https://accounts.google.com/signin" }).w.__tunestill, undefined);
 });
 
+test("only public metadata for the actual recording enables lookup", () => {
+  const a=page();
+  for(const [videoId,isPrivate,isUnlisted,allowed] of [
+    ["iHzGIVI81H4",undefined,false,false], ["iHzGIVI81H4",false,undefined,false],
+    ["aaaaaaaaaaa",false,false,false], ["iHzGIVI81H4",false,false,true]
+  ]){
+    a.found["#movie_player"].getPlayerResponse=()=>({videoDetails:{videoId,isPrivate},microformat:{playerMicroformatRenderer:{isUnlisted}}});
+    a.fire("playing",{type:"playing",target:a.video});
+    assert.equal(a.sent.at(-1).public,allowed);
+  }
+});
+test("late error panel recovers the last advancing checkpoint", () => {
+  const a=page(),target=a.video;
+  let painted;
+  a.w.MutationObserver=class{constructor(cb){painted=cb}observe(){}disconnect(){painted=null}};
+  a.fire("timeupdate",{target});
+  target.currentTime=0;target.paused=true;
+  a.fire("emptied",{type:"emptied",target});
+  a.found[".ytp-error-content-wrap-reason"]={innerText:"Retry"};
+  painted();
+  assert.equal(a.sent.at(-1).t,42);
+  assert.equal(a.sent.at(-1).error,true);
+  assert.equal(painted,null);
+});
+test("the session hint distinguishes an explicit guest from an unknown state", () => {
+  const p=page();
+  for(const [value,expected] of [[undefined,null],["false",null],[false,false],[true,true]]){
+    p.w.ytcfg={get:key=>key==="LOGGED_IN"?value:null};
+    p.fire("playing",{type:"playing",target:p.video});
+    assert.equal(p.sent.at(-1).signed_in,expected);
+  }
+});
 test("reports the song and what is next", () => {
   const p = page({ list: ["aaaaaaaaaaa", "iHzGIVI81H4", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"] });
   p.fire("playing");
@@ -508,8 +540,10 @@ test("a video that is gone is named as such, though YouTube gives it no id", () 
 
 test("a request to sign in is an error, but no reason to run through all songs", () => {
   const p = page();
+  p.w.ytcfg = {get: () => false};
   p.state.dead = { status: "LOGIN_REQUIRED", reason: "Sign in" };
   p.fire("emptied"); p.pass(100); p.wait(1500); p.pass(1500); p.pass(100);
+  assert.equal(p.sent.at(-1).signed_in, false);
   assert.deepEqual([p.sent.at(-1).error, p.sent.at(-1).gone], [true, false]);
 });
 
@@ -593,4 +627,44 @@ test("when the connection is back, a waiting song asks for its data at once", ()
   p.fire("online"); p.pass(1000); assert.equal(p.did("seek").length, 0, "nothing is wrong");
   p.video.readyState = 2; p.fire("online"); p.pass(1000);
   assert.deepEqual(p.did("seek"), [["seek", 42, true]]);
+});
+
+test("a page that fails before its first sound says so within a second", () => {
+  const p = page();
+  Object.assign(p.video, { currentTime: 0, paused: true, readyState: 0 });
+  p.pass(1000); p.pass(100);
+  p.found[".ytp-error-content-wrap-reason"] = { innerText: "Something went wrong" };
+  p.sent.length = 0;
+  p.pass(1000); p.pass(100);
+  assert.equal(p.sent.filter((m) => m.error).length, 1);
+  p.pass(1000); p.pass(100);
+  assert.equal(p.sent.length, 1, "once is enough");
+});
+
+test("a nudge asks again for the same second, and only while the player waits for data", () => {
+  const p = page();
+  p.run({ cmd: "nudge" });
+  p.video.readyState = 2;
+  for (const why of ["paused", "seeking"]) { p.video[why] = true; p.run({ cmd: "nudge" }); p.video[why] = false; }
+  assert.equal(p.did("seek").length, 0);
+  p.run({ cmd: "nudge" });
+  assert.deepEqual(p.did("seek"), [["seek", 42, true]]);
+});
+
+test("every report says which load of the page it comes from", () => {
+  const p = page();
+  p.fire("playing"); p.flush();
+  assert.equal(p.sent.at(-1).page, 7);
+});
+
+test("a late report still tells how long the music has been waiting", () => {
+  const p = page();
+  p.pass(500);
+  p.video.readyState = 2;
+  p.fire("waiting", { type: "waiting", target: p.video });
+  p.pass(900);
+  assert.deepEqual([p.sent.at(-1).stuck, p.sent.at(-1).waited], [true, 900]);
+  p.video.readyState = 4;
+  p.fire("playing", { type: "playing", target: p.video });
+  assert.equal(p.sent.at(-1).waited, 0);
 });

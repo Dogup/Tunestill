@@ -63,12 +63,16 @@ pub struct Settings {
     pub folded: bool,
     pub player_at: Option<Point>,
     pub widget_at: Option<Point>,
+    pub horizon: bool,
+    pub orbit: bool,
+    pub windows_media: bool,
+    pub positions: std::collections::BTreeMap<String, Point>,
     pub last: Option<Last>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { mode: Mode::Player, pin: Pin::Desktop, above: false, place: Place::Up, theme: Theme::Light, scale: 1.0, volume: 60, fade: true, glass: false, layers: true, opacity: 65, blur: 50, folded: false, player_at: None, widget_at: None, last: None }
+        Self { mode: Mode::Player, pin: Pin::Desktop, above: false, place: Place::Up, theme: Theme::Light, scale: 1.0, volume: 60, fade: true, glass: false, layers: true, opacity: 65, blur: 50, folded: false, player_at: None, widget_at: None, horizon: false, orbit: false, windows_media: false, positions: Default::default(), last: None }
     }
 }
 
